@@ -1805,7 +1805,7 @@ s32 stfgtrep_get_technique_exp(s32 digimon, s32 tech, s32 exp, s32 n) {
 #ifdef PC_PORT
     } else if (def_on()) {
         /* The cap below is the game's own: a battle can hand out 10 points before the fifth level threshold and 50 after
-         * it, whatever it fought. Applied before the multiplier, 14x would turn 10 into 140 - a creep of a level a
+         * it, whatever it fought. Applied before the multiplier, 4x would turn 10 into 40 - a creep of a level a
          * battle. The share goes in as computed: stfgtrep_add_technique_exp raises as many levels as it pays for. */
 #endif
     } else if (rec.level < t->level_thresholds[5]) {
