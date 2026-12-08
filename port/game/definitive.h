@@ -4,6 +4,8 @@
 #ifndef PORT_DEFINITIVE_H
 #define PORT_DEFINITIVE_H
 #include <stddef.h>
+#include "common.h"
+#include "object.h"
 
 /* The tunable numbers (the battle log has none). */
 #define DEF_FAMILIES 5          /* element families on the grouped screens (Water+Ice, Thunder+Machine as one each) */
@@ -156,6 +158,41 @@ int def_chain_swap_free(const DefChain *c, int target);
 void def_chain_swap_chosen(DefChain *c, int target); /* the player chose Tag: free when allowed, else it costs the turn */
 int def_chain_take_extra(DefChain *c);              /* about to take the next event: 1 if the party turn must go first */
 
+#define DEF_GAUGE_SLOTS 8            /* Digimon slots in records_state.gauges */
+#define DEF_GAUGE_MAX 1000           /* maximum valid Blast Gauge value (0..1000) */
+
+/* Battle checkpoint: seeded from a card load and refreshed at Guardromon or after teleport.
+ * Checkpoint:        party, LV, EXP, blast gauges, map
+ * Start Battle:    capture party HP/MP (pre-battle)
+ * Battle KO:       capture blast gauges at death
+ * Battle Loss:     restore HP/MP pre-battle, blast gauges to death pos, return to checkpoint */
+typedef struct DefCheckpoint {
+    signed char valid;              /* 1 = checkpoint exists */
+    short party[3];                 /* the party's Digimon at Guardromon SAVE */
+    short lv[3];                    /* their levels at Guardromon SAVE */
+    int exp[3];                     /* their EXP at Guardromon SAVE */
+    short hp_at_battle[3];          /* their HP at battle start (pre-battle) */
+    short mp_at_battle[3];          /* their MP at battle start (pre-battle) */
+    short gauges[DEF_GAUGE_SLOTS];  /* blast gauges at Guardromon SAVE */
+    short map;                      /* the field map (Guardromon location) */
+    short blast_at_death[DEF_GAUGE_SLOTS]; /* blast gauges at moment of death (preserved) */
+    signed char recovery_dialog_step; /* 1..2: show recovery messages after the field map loads */
+    signed char recovery_dialog_active;
+    Object *recovery_dialog;
+} DefCheckpoint;
+extern DefCheckpoint def_checkpoint;
+
+void def_checkpoint_save(void);           /* capture current party/LV/EXP/gauges/map */
+void def_checkpoint_after_card_load(void); /* rebuilds the checkpoint and queues recovery messages */
+void def_checkpoint_after_teleport(s32 map); /* save a new checkpoint after the destination map is active */
+void def_checkpoint_capture_prebattle(void); /* call at battle start: captures party HP/MP */
+int def_checkpoint_restore(void);         /* call on battle loss: restores HP/MP/map, returns 1 if restored */
+int def_checkpoint_frame(void);            /* show recovery messages after the checkpoint field is ready */
+void def_checkpoint_capture_blast_at_death(void); /* call in wfightmn_knockout: saves blast gauges at death */
+
+/* Travel/teleport network (definitive_travel.c): node coordinates for Guardromon locations */
+int dw3_travel_node(s32 map, s32 *x, s32 *y, s32 *dir); /* returns 1 if node found, sets x/y/dir in pixels */
+
 /* The port's table of enemy species (definitive_enemies.c,
  * hand-maintained): the seven resists a species is given (SDIGIEDT is never edited: the record in memory is
  * overridden when the game asks for it) and its Dark mark (Dark is one of its weaknesses). */
@@ -260,6 +297,9 @@ void def_mp_apply(void);
 int def_tp_gain(int level);
 int def_tp_total(int level);
 int def_tp_add(int tp, int level, int *lost);
+#define DEF_TRAIN_FORGET_GOLD 100
+struct GamestateStats;
+int def_train_forget(struct GamestateStats *current, const struct GamestateStats *before, int *money);
 
 #ifndef DEF_TRAIN_PITY_AFTER
 #define DEF_TRAIN_PITY_AFTER 3 /* non-perfect trainings before the next training hits everything (0 disables) */
@@ -276,8 +316,6 @@ int def_train_pity_guaranteed(void);
 void def_train_pity_record(int perfect);
 void def_train_pity_reset(void);
 
-#define DEF_GAUGE_SLOTS 8            /* Digimon slots in records_state.gauges */
-#define DEF_GAUGE_MAX 1000           /* maximum valid Blast Gauge value (0..1000) */
 #define DEF_GAUGE_SLOT_OFFSET 0x26F0 /* tail offset inside a 0x2700 save slot (after GsRecord + DFV2 marker) */
 int def_gauge_clamp(int val);
 void def_gauges_encode(const short gauges[DEF_GAUGE_SLOTS], unsigned char out[DEF_GAUGE_SLOTS * 2]);
@@ -331,7 +369,7 @@ int def_train_no_stat_loss_on(void);
                                    * Monmon 6, Guilmon/Renamon 7, Kotemon/Veemon 8, Agumon/Patamon 9, Kumamon 10).
                                    * The form's own level thresholds are unchanged. */
 #define DEF_XP_PARTY_SHARE 100   /* % of one fighter's share that a member who sat out (not knocked out) receives */
-#define DEF_XP_FORM_MULT 14      /* multiplier of a won battle's form (digivolution) experience; the clamp is skipped */
+#define DEF_XP_FORM_MULT 4       /* multiplier of a won battle's form (digivolution) experience; the clamp is skipped */
 #define DEF_XP_ALL_FORMS 1       /* the three chosen forms of every party member earn form experience, fought or not;
                                   * a form left in the lab earns nothing */
 #define DEF_CARD_BOOST_PACKS 15  /* Booster Packs a battle's Booster Pack drop gives */
