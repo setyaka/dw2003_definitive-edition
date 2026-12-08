@@ -9,6 +9,9 @@
 #include "records.h"
 #include "overlay_common.h"
 #include "fightstg.h"
+#ifdef PC_PORT
+#include "../../port/game/definitive.h"
+#endif
 
 /* WFIGHTMN: the battle overlay FIGHTSTG loads (file 0x208) for a normal battle. Its main object
  * (wfightmn_main_update) sets the battle up, then runs FIGHTSTG's event queue (fightstg_events): one
@@ -395,6 +398,7 @@ void wfightmn_main_update(WfightmnMain *obj, WfightmnMainData *data) {
                 data->slots->reset_pos(data->slots, 0x10);
                 wfightmn_init_members(leader);
 #ifdef PC_PORT
+                def_checkpoint_capture_prebattle(); /* capture pre-battle HP/MP for checkpoint restore */
                 def_log_begin();
 #endif
                 member = &fightstg_battle.state.members[0][fightstg_battle.state.current[0]];
@@ -901,10 +905,32 @@ void wfightmn_battle_end(WfightmnMain *obj, WfightmnMainData *data) {
                 gamestate_data.funcs.set_next_map(gamestate_data.field_map, 0);
                 break;
             }
-#endif
+            /* Battle checkpoint restore: revive at last Guardromon with pre-battle state,
+             * blast gauge preserved at death position (captured in wfightmn_knockout) */
+            /* Always show DefeatMessage first */
+            data->wait.msg = fightstg_message_create();
+            obj->msg_args[0] = 6;  /* def_message index 6: DefeatMessage */
+            obj->msg_args[1] = 0;  /* member index for name display (0 = current) */
+            data->wait.msg->show(data->wait.msg, 23, obj->msg_args);
+            obj->base.substep = 3;
+#else
             gamestate_data.funcs.set_next_map(0xE00, 0);
+            obj->base.substep = 6;
+#endif
             break;
         }
+        break;
+    case 3:
+#ifdef PC_PORT
+        if (data->wait.obj == NULL) {
+            if (!def_checkpoint_restore()) {
+                gamestate_data.funcs.set_next_map(0xE00, 0);
+            }
+            obj->base.substep = 6;
+        }
+#endif
+        break;
+    case 6:
         break;
     }
 }
@@ -1370,9 +1396,12 @@ void wfightmn_knockout(WfightmnMain *obj, WfightmnMainData *data) {
         member->confusion_power = 0;
         member->sleep_power = 0;
         member->paralysis_power = 0;
-#ifdef PC_PORT
+    #ifdef PC_PORT
         def_member_knockout(side, fightstg_battle.state.current[side]);
-#endif
+    #endif
+        if (side == 0) {
+            def_checkpoint_capture_blast_at_death(); /* capture blast gauges at death for checkpoint restore */
+        }
         obj->base.substep++;
         break;
     case 1:
