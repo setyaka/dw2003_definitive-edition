@@ -822,6 +822,9 @@ void stgtrain_main_run(StgtrainMain *obj, StgtrainMainData *data) {
         break;
     case 30:
         if (data->level_menu == NULL) {
+#ifdef PC_PORT
+            obj->train_snapshot_valid = 0;
+#endif
             data->level_menu = stgtrain_level_create(obj);
             obj->base.step++;
             stgtrain_module.funcs.file_load(obj->training);
