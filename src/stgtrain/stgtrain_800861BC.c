@@ -1,6 +1,14 @@
 #include "stgtrain.h"
 #include "psyq/libgpu.h"
 
+#ifdef PC_PORT
+#include "port/game/definitive.h"
+extern unsigned char def_str_TrainKeep[];
+extern unsigned char def_str_TrainAccept[];
+extern unsigned char def_str_TrainForget[];
+extern unsigned char def_str_TrainNeedGold[];
+#endif
+
 /* STGTRAIN.PRO, second file: a training session. The Digimon trains five rounds (StgtrainTrainee shows it), each
  * success raises a stat (and may lower another); a bonus round can follow. */
 
@@ -520,6 +528,18 @@ void stgtrain_session_run(StgtrainSession *obj, StgtrainSessionData *data) {
     case 6:
         if (data->result->is_done(data->result) != 0) {
             sound_module.play(0x4001C);
+#ifdef PC_PORT
+            if (def_on() && obj->main->train_snapshot_valid &&
+                obj->main->train_snapshot_digimon == obj->digimon) {
+                obj->choice = 0;
+                data->result->set_visible(data->result, 0);
+                data->result_2->set_visible(data->result_2, 0);
+                obj->base.step = 55;
+                obj->arrow = 0;
+                obj->main->show_change(obj->main, NULL);
+                break;
+            }
+#endif
             obj->base.step = 50;
             obj->arrow = 0;
             obj->main->show_change(obj->main, NULL);
@@ -652,6 +672,61 @@ void stgtrain_session_run(StgtrainSession *obj, StgtrainSessionData *data) {
             obj->base.set_step(obj, 3);
         }
         break;
+#ifdef PC_PORT
+    case 55:
+        data->bonus_question->set_text(data->bonus_question,
+                                       (u8 *)(gamestate_data.money >= DEF_TRAIN_FORGET_GOLD ? def_str_TrainKeep
+                                                                                            : def_str_TrainNeedGold),
+                                       -1);
+        data->yes->set_text(data->yes, (u8 *)def_str_TrainAccept, -1);
+        data->no->set_text(data->no, (u8 *)def_str_TrainForget, -1);
+        data->bonus_question->set_visible(data->bonus_question, 1);
+        data->yes->set_visible(data->yes, 1);
+        data->no->set_visible(data->no, 1);
+        data->cursor->show(data->cursor, 0);
+        obj->base.step++;
+        break;
+    case 56:
+        if (data->bonus_question->is_done(data->bonus_question)) {
+            data->cursor->set_pos(data->cursor, 0x94, obj->choice * 0x10 + 0x91);
+            data->cursor->show(data->cursor, 1);
+            obj->base.step++;
+        }
+        break;
+    case 57:
+        choice = obj->choice;
+        if (PAD_PRESSED(4) || PAD_REPEAT(4)) {
+            obj->choice = 0;
+        } else if ((PAD_PRESSED(6) || PAD_REPEAT(6)) &&
+                   gamestate_data.money >= DEF_TRAIN_FORGET_GOLD) {
+            obj->choice = 1;
+        }
+        if (choice != obj->choice) {
+            sound_module.play(0x8004513E);
+            data->cursor->set_pos(data->cursor, 0x94, obj->choice * 0x10 + 0x91);
+        } else if (PAD_PRESSED(13) || PAD_PRESSED(14)) {
+            if (PAD_PRESSED(13) && obj->choice == 1) {
+                digimon = gamestate_data.funcs.get_record(obj->main->train_snapshot_digimon);
+                if (!def_train_forget(&digimon->stats, &obj->main->train_snapshot,
+                                      &gamestate_data.money)) {
+                    data->bonus_question->set_text(data->bonus_question, (u8 *)def_str_TrainNeedGold, -1);
+                    obj->choice = 0;
+                    obj->base.step = 56;
+                    break;
+                }
+            }
+            sound_module.play(0x8004503C);
+            obj->main->train_snapshot_valid = 0;
+            data->bonus_question->set_visible(data->bonus_question, 0);
+            data->yes->set_visible(data->yes, 0);
+            data->no->set_visible(data->no, 0);
+            data->cursor->show(data->cursor, 0);
+            obj->arrow = 0;
+            obj->main->show_change(obj->main, NULL);
+            obj->base.step = 50;
+        }
+        break;
+#endif
     case 50:
         obj->base.state = OBJECT_STATE_END;
         break;
