@@ -18,6 +18,7 @@ extern char game_dir[512];
 extern int dw3_android_launcher_run(int kind, const char *script, int *out_touch_pad, int *out_log_level,
                                     char *out_disc, size_t out_disc_sz);
 extern int dw3_game_main(int argc, char **argv);
+extern int android_apply_memory_card_import(void);
 
 static char android_files_dir[512];
 static volatile int saf_done;
@@ -38,6 +39,26 @@ JNIEXPORT void JNICALL Java_com_al4xdev_dw2003_Dw3Activity_nativeOnDiscPicked(JN
     (void)cls;
     saf_ok = ok ? 1 : 0;
     saf_done = 1;
+}
+
+static volatile int saf_bak_done;
+static volatile int saf_bak_ok;
+
+JNIEXPORT void JNICALL Java_com_al4xdev_dw2003_Dw3Activity_nativeOnBackupMemoryCard(JNIEnv *env, jclass cls, jboolean ok) {
+    (void)env;
+    (void)cls;
+    saf_bak_ok = ok ? 1 : 0;
+    saf_bak_done = 1;
+}
+
+static volatile int saf_rep_done;
+static volatile int saf_rep_ok;
+
+JNIEXPORT void JNICALL Java_com_al4xdev_dw2003_Dw3Activity_nativeOnReplaceMemoryCard(JNIEnv *env, jclass cls, jboolean ok) {
+    (void)env;
+    (void)cls;
+    saf_rep_ok = ok ? 1 : 0;
+    saf_rep_done = 1;
 }
 
 int android_pick_disc_files(void) {
@@ -64,6 +85,59 @@ int android_pick_disc_files(void) {
         SDL_Delay(25);
     }
     return saf_ok ? 0 : -1;
+}
+
+int android_backup_memory_card(void) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject activity = (jobject)SDL_GetAndroidActivity();
+    if (!env || !activity) return -1;
+
+    jclass cls = (*env)->GetObjectClass(env, activity);
+    jmethodID mid = (*env)->GetMethodID(env, cls, "backupMemoryCard", "()V");
+    if (!mid) {
+        (*env)->DeleteLocalRef(env, cls);
+        (*env)->DeleteLocalRef(env, activity);
+        return -1;
+    }
+
+    saf_bak_done = 0;
+    saf_bak_ok = 0;
+    (*env)->CallVoidMethod(env, activity, mid);
+    (*env)->DeleteLocalRef(env, cls);
+    (*env)->DeleteLocalRef(env, activity);
+
+    while (!saf_bak_done) {
+        SDL_PumpEvents();
+        SDL_Delay(25);
+    }
+    return saf_bak_ok ? 0 : -1;
+}
+
+int android_replace_memory_card(void) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject activity = (jobject)SDL_GetAndroidActivity();
+    if (!env || !activity) return -1;
+
+    jclass cls = (*env)->GetObjectClass(env, activity);
+    jmethodID mid = (*env)->GetMethodID(env, cls, "replaceMemoryCard", "()V");
+    if (!mid) {
+        (*env)->DeleteLocalRef(env, cls);
+        (*env)->DeleteLocalRef(env, activity);
+        return -1;
+    }
+
+    saf_rep_done = 0;
+    saf_rep_ok = 0;
+    (*env)->CallVoidMethod(env, activity, mid);
+    (*env)->DeleteLocalRef(env, cls);
+    (*env)->DeleteLocalRef(env, activity);
+
+    while (!saf_rep_done) {
+        SDL_PumpEvents();
+        SDL_Delay(25);
+    }
+    if (!saf_rep_ok) return -1;
+    return android_apply_memory_card_import();
 }
 
 /* launcher/cloud.c's HTTP on Android: Dw3Activity.httpRequest (HttpURLConnection). headers is "Name: value\n" lines;
