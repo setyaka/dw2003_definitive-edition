@@ -23,7 +23,7 @@ if [ "${DW3_ANDROID_LOCAL:-0}" = "1" ]; then
     gradle -p "$REPO/android" --no-daemon assembleRelease
 else
     if ! command -v docker >/dev/null 2>&1; then
-        echo "Error: docker is required (or set DW3_ANDROID_LOCAL=1 with ANDROID_HOME/NDK/SDL2)." >&2
+        echo "Error: docker is required (or set DW3_ANDROID_LOCAL=1 with Gradle 8.7, JDK 17, Android SDK/NDK and SDL3)." >&2
         exit 1
     fi
     if [ "${DW3_REBUILD_IMAGE:-0}" = "1" ] || ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
