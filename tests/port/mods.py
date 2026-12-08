@@ -36,7 +36,7 @@ preset_language (no script of its own):
 definitive_xp (the party_xp and xp_boost mods, now the game's own): first_battle_save's route to
 back_on_field (party member 0 fights alone, 4 experience). With DW3_DEFINITIVE=1 the members who sat out gain the
 fighter's whole share (4, 4, 4) and the money stays 50 (no bits boost); without it, the original's (4, 0, 0) with the
-emulator's stable hashes up to battle_won. The 14x form experience is not reached by a scripted run (member 0 fights
+emulator's stable hashes up to battle_won. The 4x form experience is not reached by a scripted run (member 0 fights
 as its own form).
 widescreen (no script of its own): first_battle_save to back_on_field with the mod on (`field` too, its default), in
 the headless build (no GPU renderer): the frame log equals the run without the mod (the battle's canvas changes nothing
