@@ -145,7 +145,7 @@ typedef struct StgtrainSprite {
     /* 0x108 */ void (*pause)(struct StgtrainSprite *obj, s32 paused);
 } StgtrainSprite; /* size 0x10C */
 
-/* The training screen (stgtrain_main_create, size 0x114). */
+/* The training screen (stgtrain_main_create, size 0x114 in the original overlay). */
 typedef struct StgtrainMain {
     /* 0x000 */ Object base;
     /* 0x050 */ s32 layer;
@@ -168,6 +168,11 @@ typedef struct StgtrainMain {
     /* 0x09C */ s32 time;
     /* 0x0A0 */ WindowAnim anims[7];
     /* 0x110 */ void (*show_change)(struct StgtrainMain *obj, GamestateStats *old); /* stgtrain_main_show_change */
+#ifdef PC_PORT
+    GamestateStats train_snapshot;
+    s32 train_snapshot_digimon;
+    s32 train_snapshot_valid;
+#endif
 } StgtrainMain; /* size 0x114 */
 
 /* The trainer level choice (stgtrain_level_create, size 0xFC): three levels, each with a cost. */
