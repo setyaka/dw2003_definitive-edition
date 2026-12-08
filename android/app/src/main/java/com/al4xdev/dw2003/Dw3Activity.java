@@ -8,22 +8,31 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.util.Log;
 import android.view.View;
 import android.widget.ProgressBar;
 
 import org.libsdl.app.SDLActivity;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
 public class Dw3Activity extends SDLActivity {
     private static final int REQ_PICK_DISC = 9001;
+    private static final int REQ_BACKUP_MEMORY_CARD = 9002;
+    private static final int REQ_REPLACE_MEMORY_CARD = 9003;
+    private static final int MEMORY_CARD_SIZE = 128 * 1024;
 
     private static native void nativeSetFilesDir(String dir);
     private static native void nativeOnDiscPicked(boolean ok);
+    private static native void nativeOnBackupMemoryCard(boolean ok);
+    private static native void nativeOnReplaceMemoryCard(boolean ok);
 
     @Override
     protected String[] getLibraries() {
@@ -34,6 +43,13 @@ public class Dw3Activity extends SDLActivity {
         File ext = getExternalFilesDir(null);
         if (ext != null) return ext;
         return getFilesDir();
+    }
+
+    private boolean isValidMemoryCard(File file) throws IOException {
+        if (!file.isFile() || file.length() != MEMORY_CARD_SIZE) return false;
+        try (InputStream in = new FileInputStream(file)) {
+            return in.read() == 'M' && in.read() == 'C';
+        }
     }
 
     @Override
@@ -132,6 +148,39 @@ public class Dw3Activity extends SDLActivity {
         });
     }
 
+    public void backupMemoryCard() {
+        runOnUiThread(() -> {
+            try {
+                if (!isValidMemoryCard(new File(resolveAppDataDir(), "card1.mcd"))) {
+                    nativeOnBackupMemoryCard(false);
+                    return;
+                }
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("application/octet-stream");
+                i.putExtra(Intent.EXTRA_TITLE, "card1_backup.mcd");
+                startActivityForResult(Intent.createChooser(i, "Save memory card backup as"), REQ_BACKUP_MEMORY_CARD);
+            } catch (Exception e) {
+                Log.e("Dw3Activity", "Could not start memory card export", e);
+                nativeOnBackupMemoryCard(false);
+            }
+        });
+    }
+
+    public void replaceMemoryCard() {
+        runOnUiThread(() -> {
+            try {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("application/octet-stream");
+                startActivityForResult(Intent.createChooser(i, "Select memory card backup (.mcd)"), REQ_REPLACE_MEMORY_CARD);
+            } catch (Exception e) {
+                Log.e("Dw3Activity", "Could not start memory card import", e);
+                nativeOnReplaceMemoryCard(false);
+            }
+        });
+    }
+
     private long querySize(Uri uri) {
         try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
             if (c != null && c.moveToFirst()) {
@@ -158,6 +207,86 @@ public class Dw3Activity extends SDLActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == REQ_BACKUP_MEMORY_CARD) {
+            if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
+                nativeOnBackupMemoryCard(false);
+                return;
+            }
+            final Uri uri = data.getData();
+            new Thread(() -> {
+                final boolean[] ok = { false };
+                File src = new File(resolveAppDataDir(), "card1.mcd");
+                try {
+                    if (!isValidMemoryCard(src)) throw new IOException("invalid local card1.mcd");
+                    long copied = 0;
+                    try (InputStream in = new FileInputStream(src);
+                         OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                        if (out == null) throw new IOException("could not open backup destination");
+                        byte[] buf = new byte[8192];
+                        int r;
+                        while ((r = in.read(buf)) != -1) {
+                            copied += r;
+                            if (copied > MEMORY_CARD_SIZE) throw new IOException("memory card is too large");
+                            out.write(buf, 0, r);
+                        }
+                        out.flush();
+                    }
+                    if (copied != MEMORY_CARD_SIZE) throw new IOException("incomplete memory card export");
+                    ok[0] = true;
+                } catch (Exception e) {
+                    Log.e("Dw3Activity", "Memory card export failed", e);
+                }
+                runOnUiThread(() -> nativeOnBackupMemoryCard(ok[0]));
+            }).start();
+            return;
+        }
+
+        if (requestCode == REQ_REPLACE_MEMORY_CARD) {
+            if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
+                nativeOnReplaceMemoryCard(false);
+                return;
+            }
+            final Uri uri = data.getData();
+            new Thread(() -> {
+                final boolean[] ok = { false };
+                File staged = new File(resolveAppDataDir(), "card1.import.tmp");
+                try {
+                    File dir = staged.getParentFile();
+                    if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) {
+                        throw new IOException("could not prepare local save directory");
+                    }
+                    if (staged.exists() && !staged.delete()) {
+                        throw new IOException("could not clear previous import");
+                    }
+                    long copied = 0;
+                    try (InputStream in = getContentResolver().openInputStream(uri);
+                         FileOutputStream fos = new FileOutputStream(staged)) {
+                        if (in == null) throw new IOException("could not open selected memory card");
+                        byte[] buf = new byte[8192];
+                        int r;
+                        while ((r = in.read(buf)) != -1) {
+                            copied += r;
+                            if (copied > MEMORY_CARD_SIZE) throw new IOException("memory card is too large");
+                            fos.write(buf, 0, r);
+                        }
+                        fos.getFD().sync();
+                    }
+                    if (copied != MEMORY_CARD_SIZE || !isValidMemoryCard(staged)) {
+                        throw new IOException("selected file is not a raw 128 KB memory card");
+                    }
+                    ok[0] = true;
+                } catch (Exception e) {
+                    Log.e("Dw3Activity", "Memory card import staging failed", e);
+                    if (staged.exists() && !staged.delete()) {
+                        Log.e("Dw3Activity", "Could not remove incomplete memory card import");
+                    }
+                }
+                runOnUiThread(() -> nativeOnReplaceMemoryCard(ok[0]));
+            }).start();
+            return;
+        }
+
         if (requestCode != REQ_PICK_DISC) return;
 
         if (resultCode != Activity.RESULT_OK || data == null) {
