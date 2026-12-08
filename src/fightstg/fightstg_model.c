@@ -54,7 +54,7 @@ typedef struct FightstgAnimKey {
 
 void fightstg_model_blend_part(FightstgModel *obj, FightstgModelPart *part);
 void fightstg_model_play_anim(FightstgModel *obj, s32 anim, s32 force);
-void fightstg_model_update();
+void fightstg_model_update(FightstgModel *obj, FightstgModelData *data);
 void fightstg_model_pose(FightstgModel *obj, FightstgModelData *data);
 void fightstg_model_step_anim(FightstgModel *obj);
 FightstgMesh *fightstg_model_mesh_create(void *file, FightstgPos pos);
@@ -735,6 +735,8 @@ typedef struct {
     s32 r, g, b;
 } FightstgClipVtx;
 
+static s32 fightstg_portrait_clip_active;
+
 static s32 fightstg_clip_edge(const FightstgClipVtx *in, s32 n, FightstgClipVtx *out, s32 bound, s32 keep_ge) {
     s32 m = 0;
     s32 i;
@@ -832,8 +834,6 @@ static void fightstg_clip_emit_tri(FightstgDrawState *ctx, s32 i0, s32 i1, s32 i
         ctx->corners_color[k] = saved_col[k];
     }
 }
-
-static s32 fightstg_portrait_clip_active;
 #endif
 
 /* Whether the mesh may be on screen: unclipped meshes count as visible; else whether one of
@@ -985,35 +985,6 @@ static inline void fightstg_model_mesh_draw_faces(FightstgDrawState *ctx) {
                 gte_stotz(&otz);
             }
             ctx->ot_entry = ctx->ot + otz;
-#ifdef PC_PORT
-            if (fightstg_portrait_clip_active) {
-                s32 n = ctx->quad + 3;
-                s32 any_out = 0;
-                s32 k;
-
-                if (!ctx->gouraud && !ctx->lit) {
-                    ctx->corners_color[0] = ctx->face_colors[0];
-                }
-                for (k = 0; k < n; k++) {
-                    s16 x = (s16)(ctx->corners_xy[k] & 0xFFFF);
-
-                    if (x < -50 || x > 49) {
-                        any_out = 1;
-                        break;
-                    }
-                }
-                if (any_out) {
-                    fightstg_clip_emit_tri(ctx, 0, 1, 2);
-                    if (ctx->quad) {
-                        fightstg_clip_emit_tri(ctx, 1, 3, 2);
-                    }
-                } else if (ctx->gouraud) {
-                    fightstg_model_add_poly_gt(ctx);
-                } else {
-                    fightstg_model_add_poly_ft(ctx);
-                }
-            } else
-#endif
             if (ctx->gouraud) {
                 fightstg_model_add_poly_gt(ctx);
             } else {
