@@ -839,6 +839,24 @@ FieldstgDialog *fieldstg_dialog_create_talk(FieldstgActor *actor, s32 message) {
     return obj;
 }
 
+static FieldstgDialog *fieldstg_dialog_create_raw_talk(FieldstgActor *actor, u8 *messages) {
+    FieldstgDialog *obj = fieldstg_dialog_create_talk(actor, -1);
+    obj->messages = messages;
+    return obj;
+}
+
+Object *fieldstg_dialog_create_raw_player(u8 *messages) {
+    FieldstgManager *manager = (FieldstgManager *)heap_objects.find(7, -1, -1);
+    if (manager == NULL) {
+        return NULL;
+    }
+    FieldstgManagerData *data = (FieldstgManagerData *)manager->base.children;
+    if (data->party[0] == NULL) {
+        return NULL;
+    }
+    return (Object *)fieldstg_dialog_create_raw_talk(data->party[0], messages);
+}
+
 void fieldstg_sprites_draw_entry(FieldstgSprites *obj, GfxLayer *layer, s32 i) {
     FieldstgSprite *entry = &obj->sprites[i];
     Sprite sprite;
@@ -1932,6 +1950,9 @@ void fieldstg_manager_update(FieldstgManager *obj, FieldstgManagerData *data) {
         default:
 #ifdef PC_PORT
             fieldstg_port_screen = 1;
+            if (def_checkpoint_frame()) {
+                break; /* recovery dialogue owns the field after a checkpoint revive */
+            }
             if (dw3_travel_frame()) {
                 break; /* the Guardromon's SAVE / TELEPORT screen owns the field */
             }
