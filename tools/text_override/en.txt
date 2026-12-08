@@ -1059,6 +1059,11 @@ TALK01 3: <7>Guardromon<7>Save officer<1>Guardromon, online.<2,2><3>Save, or war
 TALK05 395: <7>Guardromon<7>Guardian Net: all<1>green. Need to save,<1>or to warp?<2,2><3>Walk up to any of<1>us. We share our<1>nodes with tamers.<2,2>
 TALK06 361: <7>Guardromon<7>Another tamer! My<1>buffer is ready.<2,2><3>Save here, or warp<1>to any node you<1>have met.<2,2>
 
+# Checkpoint Revive and Defeat custom strings
+$DataRecoverySystem: <7>Guardromon<7>Data has been collected, recovery successful!<2,2>
+$RecoveryDialogChar: <7>Tamer<7>Zzz... Huff..<1>My head is spinning...<2,2>
+$DefeatMessage: Connection Lost, Data fragments scattered across the network.
+
 # The Hunter's Mark (Black Market, definitive_market.c): item 27, a Japanese tag slot the US disc never gives.
 ITMNAM 27: Hunter's Mark
 ITMINF 27: Rare hunts: 2x Cores and crystals
@@ -1177,3 +1182,7 @@ $GymT7P0: A BUFF raises a stat (attack,<1>defense, speed); a DEBUFF lowers it.<1
 $GymT8: Tempered by fire
 $GymT8P0: Against stronger foes, their<1>elemental hits (☆ ★ ● ◆ ■ ▲ ▼)<1>strike much harder when your main<1>stats are still low for that area.
 $GymT8P1: Your ☆ Fire affinity tempers that<1>blow: the more ☆ Fire you train,<1>the less extra damage ANY enemy<1>element deals, down to none at all.<1>Tip: train ☆ Fire when enemy magic<1>starts hitting too hard.
+$TrainKeep: Keep results?
+$TrainAccept: Accept
+$TrainForget: Forget (100G)
+$TrainNeedGold: Need 100G to forget.
