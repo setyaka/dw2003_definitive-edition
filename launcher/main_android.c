@@ -4,6 +4,7 @@
  * exposing the FLOATING PAD toggle in GAME settings, and supporting native Android controllers simultaneously. */
 #include <ctype.h>
 #include <dirent.h>
+#include <errno.h>
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
@@ -31,14 +32,19 @@ extern const char port_version[];
 
 #ifdef __ANDROID__
 extern int android_pick_disc_files(void);
+extern int android_backup_memory_card(void);
+extern int android_replace_memory_card(void);
 #else
 static int android_pick_disc_files(void) { return -1; }
+static int android_backup_memory_card(void) { return -1; }
+static int android_replace_memory_card(void) { return -1; }
 #endif
 
 enum {
     S_SPLASH, S_HOME, S_GAME, S_VIDEO, S_HUD, S_CONTROLS, S_SAVES, S_BACKUPS, S_BACKUP_CONFIRM,
     S_DEBUG, S_BROWSE, S_RESET, S_CLEAN, S_LOADING, S_ERROR, S_DISC,
-    S_CLOUD, S_PAIR_HOST, S_PAIR_ENTER, S_DEVICES, S_REVOKE_CONFIRM, S_RENEW_CONFIRM, S_CONFLICT, S_CONFLICT_CONFIRM
+    S_CLOUD, S_PAIR_HOST, S_PAIR_ENTER, S_DEVICES, S_REVOKE_CONFIRM, S_RENEW_CONFIRM, S_CONFLICT, S_CONFLICT_CONFIRM,
+    S_BACKUP_EXT, S_REPLACE_EXT
 };
 enum { DISC_OK, DISC_BAD_IMAGE, DISC_BAD_FILE };
 enum { HI_PLAY, HI_GAME, HI_VIDEO, HI_HUD, HI_CONTROLS, HI_SAVES, HI_DEBUG, HI_RESET, HI_COUNT };
@@ -50,7 +56,7 @@ enum { VIDEO_WIDESCREEN, VIDEO_SCALING, VIDEO_HZ, VIDEO_RENDERER, VIDEO_FILTER, 
 #define CTRL_ROW_STEP 33 /* glyphs, eight buttons and TURBO */
 #define VIDEO_ROW_Y 76
 #define VIDEO_ROW_STEP 38
-enum { SAVES_SYNC, SAVES_INTERVAL, SAVES_BACKUPS, SAVES_NOW, SAVES_RESTORE, SAVES_ACCOUNT, SAVES_N };
+enum { SAVES_SYNC, SAVES_INTERVAL, SAVES_BACKUPS, SAVES_NOW, SAVES_RESTORE, SAVES_ACCOUNT, SAVES_BACKUP_EXT, SAVES_REPLACE_EXT, SAVES_N };
 /* CLOUD ACCOUNT rows: the first two when this device has no live key, all four once it has one. */
 enum { CLOUD_REGISTER_OR_ADD, CLOUD_LINK, CLOUD_DEVICES, CLOUD_RENEW };
 #define CLOUD_ROW_Y 182
@@ -191,7 +197,7 @@ static int row_target_y(int s, int idx) {
     case S_VIDEO: return VIDEO_ROW_Y + idx * VIDEO_ROW_STEP;
     case S_HUD: return 174 + idx * 23; /* 23, not 25: the eleventh row (Fight button) clears the footer */
     case S_CONTROLS: return idx == 0 ? 74 : 116 + (idx - 1) * CTRL_ROW_STEP;
-    case S_SAVES: return 86 + idx * 52;
+    case S_SAVES: return 70 + idx * 42;
     case S_BACKUPS: return 114 + (idx - bk_scroll) * 44;
     case S_BROWSE: return 116 + (idx - b_scroll) * 44;
     case S_DEBUG: return 86 + idx * 54;
@@ -802,7 +808,7 @@ static void draw_controls(void) {
 static void draw_saves(void) {
     header_touch("SAVES & CLOUD", 1);
     int gy = (int)(cur_y >= 0 && cur_screen == S_SAVES ? cur_y : row_target_y(S_SAVES, sel));
-    draw_focus(32, gy, W - 64, 44, 10, 0);
+    draw_focus(32, gy, W - 64, 38, 10, 0);
     const char *sync_val = cloud.revoked ? "REVOKED" : !cloud.registered ? "REGISTER FIRST" : c.sync_enabled ? "ON" : "OFF";
     char iv_val[24], bk_val[24], sl_val[24];
     if (c.sync_interval_min == 0) snprintf(iv_val, sizeof(iv_val), "START / EXIT");
@@ -810,17 +816,19 @@ static void draw_saves(void) {
     int bk_n = save_backup_list(game_dir, bk_items, BACKUP_MAX_LIST);
     snprintf(bk_val, sizeof(bk_val), "%d SAVED", bk_n);
     snprintf(sl_val, sizeof(sl_val), "%d / 100", c.backup_max);
-    row_touch(86, 44, "CLOUD SYNC", sync_val, sel == SAVES_SYNC, cloud.revoked, cloud.registered && !cloud.revoked && c.sync_enabled, 0, 0);
-    row_touch(138, 44, "SYNC INTERVAL", iv_val, sel == SAVES_INTERVAL, 0, c.sync_interval_min > 0, 0, 1);
-    row_touch(190, 44, "LOCAL BACKUPS", sl_val, sel == SAVES_BACKUPS, 0, 1, 0, 1);
-    row_touch(242, 44, "SYNC NOW", cloud.registered && !cloud.revoked ? "RUN" : "-", sel == SAVES_NOW, 0, 0, 0, 0);
-    row_touch(294, 44, "RESTORE BACKUP", bk_val, sel == SAVES_RESTORE, 0, bk_n > 0, 0, 0);
+    row_touch(70, 38, S("CLOUD SYNC"), sync_val, sel == SAVES_SYNC, cloud.revoked, cloud.registered && !cloud.revoked && c.sync_enabled, 0, 0);
+    row_touch(112, 38, S("SYNC INTERVAL"), iv_val, sel == SAVES_INTERVAL, 0, c.sync_interval_min > 0, 0, 1);
+    row_touch(154, 38, S("LOCAL BACKUPS"), sl_val, sel == SAVES_BACKUPS, 0, 1, 0, 1);
+    row_touch(196, 38, S("SYNC NOW"), cloud.registered && !cloud.revoked ? S("RUN") : "-", sel == SAVES_NOW, 0, 0, 0, 0);
+    row_touch(238, 38, S("RESTORE BACKUP"), bk_val, sel == SAVES_RESTORE, 0, bk_n > 0, 0, 0);
     char acc_val[32];
-    if (cloud.revoked) snprintf(acc_val, sizeof(acc_val), "REVOKED");
+    if (cloud.revoked) snprintf(acc_val, sizeof(acc_val), "%s", S("REVOKED"));
     else if (cloud.registered) snprintf(acc_val, sizeof(acc_val), "REV #%d", cloud.cloud_seq > 0 ? cloud.cloud_seq : cloud.last_seq);
-    else snprintf(acc_val, sizeof(acc_val), "NOT LINKED");
-    row_touch(346, 44, "CLOUD ACCOUNT", acc_val, sel == SAVES_ACCOUNT, cloud.revoked, cloud_active(), 0, 0);
-    if (status[0]) text(40, 398, status, 14, C_CYAN);
+    else snprintf(acc_val, sizeof(acc_val), "%s", S("NOT LINKED"));
+    row_touch(280, 38, S("CLOUD ACCOUNT"), acc_val, sel == SAVES_ACCOUNT, cloud.revoked, cloud_active(), 0, 0);
+    row_touch(322, 38, S("BACKUP MEMORY CARD"), "EXPORT", sel == SAVES_BACKUP_EXT, 0, 1, 0, 0);
+    row_touch(364, 38, S("REPLACE MEMORY CARD"), "IMPORT", sel == SAVES_REPLACE_EXT, 0, 1, 0, 0);
+    if (status[0]) text(40, 405, status, 14, C_CYAN);
     footer_touch(0, 1, NULL);
 }
 
@@ -1255,6 +1263,56 @@ static void open_cloud_account(void) {
     go(S_CLOUD, 0, +1);
 }
 
+int android_apply_memory_card_import(void) {
+    char card_path[1200], staged_path[1200], expansion_path[1200], previous_expansion[1240];
+    snprintf(card_path, sizeof(card_path), "%s/card1.mcd", game_dir);
+    snprintf(staged_path, sizeof(staged_path), "%s/card1.import.tmp", game_dir);
+
+    if (!save_is_valid_mc(staged_path, NULL)) {
+        unlink(staged_path);
+        return -1;
+    }
+
+    int current_valid = save_is_valid_mc(card_path, NULL);
+    if (current_valid && save_backup_rotate(game_dir, "card1.mcd", c.backup_max) != 0) {
+        unlink(staged_path);
+        return -1;
+    }
+
+    if (!save_expansion_path(card_path, expansion_path, sizeof(expansion_path))) {
+        unlink(staged_path);
+        return -1;
+    }
+
+    int moved_expansion = 0;
+    if (access(expansion_path, F_OK) == 0) {
+        snprintf(previous_expansion, sizeof(previous_expansion), "%s.prev", expansion_path);
+        if (current_valid) {
+            unlink(previous_expansion);
+        } else if (access(previous_expansion, F_OK) == 0) {
+            unlink(staged_path);
+            return -1;
+        }
+        if (rename(expansion_path, previous_expansion) != 0) {
+            unlink(staged_path);
+            return -1;
+        }
+        moved_expansion = 1;
+    } else if (errno != ENOENT) {
+        unlink(staged_path);
+        return -1;
+    }
+
+    if (rename(staged_path, card_path) != 0) {
+        if (moved_expansion && rename(previous_expansion, expansion_path) != 0) {
+            fprintf(stderr, "memory card import: failed to restore %s: %s\n", expansion_path, strerror(errno));
+        }
+        unlink(staged_path);
+        return -1;
+    }
+    return 0;
+}
+
 static void activate_saves_row(int row, int dir) {
     switch (row) {
     case SAVES_SYNC:
@@ -1287,6 +1345,18 @@ static void activate_saves_row(int row, int dir) {
         return;
     case SAVES_ACCOUNT:
         open_cloud_account();
+        return;
+    case SAVES_BACKUP_EXT:
+        busy(S("EXPORTING MEMORY CARD..."));
+        snprintf(status, sizeof(status), "%s", S(android_backup_memory_card() == 0
+                                                  ? "MEMORY CARD BACKUP COMPLETE"
+                                                  : "MEMORY CARD BACKUP FAILED OR CANCELLED"));
+        return;
+    case SAVES_REPLACE_EXT:
+        busy(S("IMPORTING MEMORY CARD..."));
+        snprintf(status, sizeof(status), "%s", S(android_replace_memory_card() == 0
+                                                  ? "MEMORY CARD IMPORT COMPLETE"
+                                                  : "MEMORY CARD IMPORT FAILED OR CANCELLED"));
         return;
     }
     cfg_save(&c);
@@ -1735,7 +1805,7 @@ static void on_touch(int code, int x, int y) {
         }
     } else if (screen == S_SAVES) {
         for (int i = 0; i < SAVES_N; i++) {
-            if (in_rect(x, y, 32, 86 + i * 52, W - 64, 46)) {
+            if (in_rect(x, y, 32, row_target_y(S_SAVES, i), W - 64, 40)) {
                 sel = i;
                 activate_saves_row(i, touch_dir(x));
                 return;
