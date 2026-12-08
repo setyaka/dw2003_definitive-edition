@@ -350,6 +350,14 @@ void stgtrain_level_run(StgtrainLevel *obj, StgtrainLevelData *data) {
             if (obj->yes == 0) {
                 obj->base.step = 25;
                 digimon = gamestate_data.funcs.get_record(gamestate_data.funcs.get_party_member(obj->main->member));
+#ifdef PC_PORT
+                if (def_on()) {
+                    obj->main->train_snapshot = digimon->stats;
+                    obj->main->train_snapshot_digimon =
+                        gamestate_data.funcs.get_party_member(obj->main->member);
+                    obj->main->train_snapshot_valid = 1;
+                }
+#endif
                 digimon->stats.values[1] -= stgtrain_tp_costs[obj->level];
             } else {
                 obj->base.step++;
