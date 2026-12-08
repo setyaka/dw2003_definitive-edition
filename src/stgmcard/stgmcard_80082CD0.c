@@ -1289,6 +1289,7 @@ void stgmcard_screen_run(StgmcardScreen *obj, StgmcardScreenData *data) {
                     obj->base.step = 0x48; /* the bestiary's record next, then the rest of this branch */
                     break;
                 }
+                def_checkpoint_after_card_load();
 #endif
                 data->frame->open(data->frame, 2, 0x14);
                 obj->base.step = 0x1F4;
@@ -1334,6 +1335,7 @@ void stgmcard_screen_run(StgmcardScreen *obj, StgmcardScreenData *data) {
                                           DEF_RECORD3_PART | (stgmcard_module.slot << 8));
         if (ret != 0) {
             def_record3_read(ret == 1 ? def_record3_buffer() : NULL);
+            def_checkpoint_after_card_load();
             data->frame->open(data->frame, 2, 0x14);
             obj->base.step = 0x1F4;
             data->slots->base.step = 0;
