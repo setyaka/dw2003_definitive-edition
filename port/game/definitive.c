@@ -6,12 +6,14 @@
 
 #include "cdload.h"
 #include "common.h"
+#include "heap.h"
 #include "fightstg.h"
 #include "message.h"
 #include "sound.h"
 #include "gamestate.h"
 #include "records.h"
 #include "pad.h"
+#include "fieldstg.h"
 
 #include "port_runtime.h"
 #include "savestate.h"
@@ -21,6 +23,7 @@
 
 s32 fightstg_rules_get_damage(u8 side, s32 id);
 s32 fightstg_rules_get_special_damage(u8 side, s32 id);
+extern Object *fieldstg_dialog_create_raw_player(u8 *messages);
 
 /* ---- DW3_BATTLE_LOG=<file>: one plain-text line per battle event, appended. Read once; unset = every hook is a no-op.
  * The line order is the game's own, so two runs with the same seed and inputs write the same file. */
@@ -47,6 +50,8 @@ static int log_armed;
 static int log_seq;        /* events since the battle began */
 static int log_turns[2];   /* turns taken per side, for the "end" line */
 static int log_battle = -1;
+static s32 checkpoint_teleport_pending;
+static s32 checkpoint_teleport_target;
 
 static int log_on(void) {
     if (!log_armed) {
@@ -688,16 +693,16 @@ static const unsigned char *lookup_override_sorted(const DefTextOverride *tab, i
 
 /* ---- Text overrides. font_get_entry only gets the file's buffer, so the file is found by looking the buffer
  * up in the CD module's loaded entries (no load, no side effect). In a translated language (def_lang: Portuguese, French,
- * German, Italian, Spanish) its table is searched first in O(log N) (including DMG200..DMG900 container sub-tables). The
- * English sets (records_language 1, 2) then fall back to def_text_overrides and the disc's English entry; the other
- * languages fall back to the disc's own text, and to the English only for the port's own entries. Returns the
- * replacement entry or NULL. */
+ * German, Italian, Spanish) its table is searched first in O(log N) (including DMG200..DMG900 container sub-tables).
+ * A missing translated entry falls back to the English override; entries without any override keep the disc's own text.
+ * Returns the replacement entry or NULL. */
 void *def_text_override(void *data, s32 i) {
-    int e, k, s;
+    int e, k, s, language;
 
     if (data == NULL) {
         return NULL;
     }
+    language = def_lang();
     {
         const unsigned char *sup = def_super_talk_text();
 
@@ -742,9 +747,9 @@ void *def_text_override(void *data, s32 i) {
             extern unsigned char def_str_PlugRevive[];
             return def_str_PlugRevive; /* ITMINF 76: after the Blast quest the DV Plug is a revive item */
         }
-        if (def_lang() != 0) {
+        if (language != 0) {
             int count;
-            const DefTextOverride *tab = def_text_overrides_of(def_lang(), &count);
+            const DefTextOverride *tab = def_text_overrides_of(language, &count);
 
             if (tab != NULL && count > 0 && !def_variant_text_hidden(base_id, i)) {
                 const unsigned char *tr = lookup_override_sorted(tab, count, match_file, i);
@@ -754,12 +759,12 @@ void *def_text_override(void *data, s32 i) {
                 }
             }
         }
-        if (match_file == base_id
-            && ((records_language == 1 || records_language == 2) || dw3_velvet_text_own(base_id, i))) {
-            /* the other languages keep the disc's text, except the port's own entries: the disc has nothing where they
-             * are (a single "a"), so the English stands in for them */
+        if (language != 0 || (records_language != 1 && records_language != 2) ||
+            (match_file == base_id && dw3_velvet_text_own(base_id, i)) ||
+            (match_file == base_id && (records_language == 1 || records_language == 2))) {
+            /* Prefer the selected translation above. If it has no entry, an English override is the fallback. */
             for (k = 0; k < def_text_override_count; k++) {
-                if (def_text_overrides[k].file == base_id && def_text_overrides[k].index == i) {
+                if (def_text_overrides[k].file == match_file && def_text_overrides[k].index == i) {
                     if (def_variant_text_hidden(def_text_overrides[k].file, i)) {
                         return NULL; /* a variant's name and description go with its data (replay: the disc's) */
                     }
@@ -1200,6 +1205,9 @@ void def_savestate(struct PortState *s) {
     def_time_savestate(s);  /* the Time Room's run */
     PORT_STATE_VAR(s, plug_last_stand_slot); /* appended at tail so 0.8.5 savestates keep earlier layout */
     PORT_STATE_VAR(s, guard_hit);
+    PORT_STATE_VAR(s, def_checkpoint); /* battle checkpoint for revive at Guardromon */
+    PORT_STATE_VAR(s, checkpoint_teleport_target);
+    PORT_STATE_VAR(s, checkpoint_teleport_pending);
 }
 
 static int target_slot(void) {
@@ -2043,8 +2051,10 @@ int def_tech_effect(u8 side, int tech, int *msg) {
 
 const unsigned char *def_message(int i) {
     extern const unsigned char def_str_MsgLibra[], def_str_MsgRelay[], def_str_MsgBreak[], def_str_MsgPlugLastStand[];
-    static const unsigned char *const m[4] = { def_str_MsgLibra, def_str_MsgRelay, def_str_MsgBreak,
-                                               def_str_MsgPlugLastStand };
+    extern const unsigned char def_str_DataRecoverySystem[], def_str_RecoveryDialogChar[], def_str_DefeatMessage[];
+    static const unsigned char *const m[7] = { def_str_MsgLibra, def_str_MsgRelay, def_str_MsgBreak,
+                                               def_str_MsgPlugLastStand, def_str_DataRecoverySystem,
+                                               def_str_RecoveryDialogChar, def_str_DefeatMessage };
 
     return m[i];
 }
@@ -2915,4 +2925,185 @@ int def_revive_hp(int item, int max_hp) {
     }
     hp = max_hp * pct / 100;
     return hp < 1 ? 1 : hp;
+}
+
+/* ---- Battle Checkpoint System ----
+ * Card load / Guardromon SAVE / completed teleport: party, LV, EXP, blast gauges, map
+ * Start Battle:    capture party HP/MP (pre-battle)
+ * Battle KO:       capture blast gauges at death
+ * Battle Loss:     restore HP/MP pre-battle, blast gauges to death pos, return to checkpoint */
+DefCheckpoint def_checkpoint = {0};
+
+void def_checkpoint_save(void) {
+    if (!def_on()) {
+        return;
+    }
+    checkpoint_teleport_pending = 0;
+    def_checkpoint.recovery_dialog_step = 0;
+    def_checkpoint.recovery_dialog_active = 0;
+    def_checkpoint.recovery_dialog = NULL;
+    int i;
+    for (i = 0; i < 3; i++) {
+        int id = gamestate_data.funcs.get_party_member(i);
+        def_checkpoint.party[i] = (short)id;
+        if (id >= 0) {
+            def_checkpoint.lv[i] = (short)gamestate_data.digimon[id].record.stats.values[0]; /* level */
+            def_checkpoint.exp[i] = gamestate_data.digimon[id].record.exp;                   /* EXP */
+        } else {
+            def_checkpoint.lv[i] = 0;
+            def_checkpoint.exp[i] = 0;
+        }
+    }
+    for (i = 0; i < DEF_GAUGE_SLOTS; i++) {
+        def_checkpoint.gauges[i] = records_state.gauges[i];
+        def_checkpoint.blast_at_death[i] = records_state.gauges[i];
+    }
+    def_checkpoint.map = (short)gamestate_data.funcs.get_map();
+    def_checkpoint.valid = 1;
+    port_log("checkpoint: saved at map 0x%X (party %d,%d,%d LV %d,%d,%d)",
+             def_checkpoint.map,
+             def_checkpoint.party[0], def_checkpoint.party[1], def_checkpoint.party[2],
+             def_checkpoint.lv[0], def_checkpoint.lv[1], def_checkpoint.lv[2]);
+}
+
+void def_checkpoint_after_card_load(void) {
+    if (!def_on()) {
+        return;
+    }
+    def_checkpoint_save();
+    if (def_checkpoint.valid) {
+        def_checkpoint.recovery_dialog_step = 1;
+        def_checkpoint.recovery_dialog_active = 0;
+        def_checkpoint.recovery_dialog = NULL;
+        port_log("checkpoint: loaded from memory card; recovery messages queued");
+    }
+}
+
+void def_checkpoint_after_teleport(s32 map) {
+    if (!def_on()) {
+        return;
+    }
+    checkpoint_teleport_target = map;
+    checkpoint_teleport_pending = 1;
+    port_log("checkpoint: waiting for teleport to map 0x%X", map);
+}
+
+void def_checkpoint_capture_prebattle(void) {
+    if (!def_on() || !def_checkpoint.valid) {
+        return;
+    }
+    int i;
+    for (i = 0; i < 3; i++) {
+        int id = def_checkpoint.party[i];
+        if (id >= 0) {
+            def_checkpoint.hp_at_battle[i] = gamestate_data.digimon[id].record.stats.values[2]; /* HP */
+            def_checkpoint.mp_at_battle[i] = gamestate_data.digimon[id].record.stats.values[4]; /* MP */
+        } else {
+            def_checkpoint.hp_at_battle[i] = 0;
+            def_checkpoint.mp_at_battle[i] = 0;
+        }
+    }
+    port_log("checkpoint: pre-battle HP/MP captured (%d,%d,%d / %d,%d,%d)",
+             def_checkpoint.hp_at_battle[0], def_checkpoint.hp_at_battle[1], def_checkpoint.hp_at_battle[2],
+             def_checkpoint.mp_at_battle[0], def_checkpoint.mp_at_battle[1], def_checkpoint.mp_at_battle[2]);
+}
+
+int def_checkpoint_restore(void) {
+    if (!def_on()) {
+        port_log("checkpoint: restore skipped (definitive mode is off)");
+        return 0;
+    }
+    if (!def_checkpoint.valid) {
+        port_log("checkpoint: restore skipped (no saved checkpoint)");
+        return 0;
+    }
+    int i;
+    for (i = 0; i < 3; i++) {
+        int id = def_checkpoint.party[i];
+        if (id >= 0) {
+            gamestate_data.digimon[id].record.stats.values[2] = def_checkpoint.hp_at_battle[i]; /* HP */
+            gamestate_data.digimon[id].record.stats.values[4] = def_checkpoint.mp_at_battle[i]; /* MP */
+        }
+    }
+    for (i = 0; i < DEF_GAUGE_SLOTS; i++) {
+        if (def_checkpoint.blast_at_death[i] != def_checkpoint.gauges[i]) {
+            records_state.gauges[i] = def_checkpoint.blast_at_death[i]; /* preserved death position */
+        } else {
+            records_state.gauges[i] = def_checkpoint.gauges[i];         /* pre-battle state */
+        }
+    }
+    s32 x, y, dir;
+    if (dw3_travel_node(def_checkpoint.map, &x, &y, &dir)) {
+        gamestate_data.player_pos.x = x << 8;
+        gamestate_data.player_pos.y = y << 8;
+        gamestate_data.player_dir = dir;
+        fieldstg_stage.return_pos.x = x << 8;
+        fieldstg_stage.return_pos.y = y << 8;
+        fieldstg_stage.return_dir = dir;
+    } else {
+        port_log("checkpoint: map 0x%X has no Guardromon travel node; keeping the saved position",
+                 def_checkpoint.map);
+    }
+    /* FIGHTSTG owns the return from battle; fieldstg_goto_map needs a live field manager. */
+    ((void (*)(s32, s32))gamestate_data.funcs.set_next_map)(def_checkpoint.map, -1);
+    def_checkpoint.recovery_dialog_step = 1;
+    def_checkpoint.recovery_dialog_active = 0;
+    def_checkpoint.recovery_dialog = NULL;
+    port_log("checkpoint: restored to map 0x%X, blast gauges preserved at death position",
+             def_checkpoint.map);
+    return 1;
+}
+
+int def_checkpoint_frame(void) {
+    if (checkpoint_teleport_pending && gamestate_data.funcs.get_map() == checkpoint_teleport_target) {
+        s32 map = checkpoint_teleport_target;
+        def_checkpoint_save();
+        port_log("checkpoint: teleport checkpoint committed on map 0x%X", map);
+    }
+    if (def_checkpoint.recovery_dialog_step == 0) {
+        return 0;
+    }
+    if (!def_checkpoint.recovery_dialog_active && fieldstg_stage.event_running) {
+        return 0;
+    }
+    def_checkpoint.recovery_dialog_active = 1;
+    fieldstg_stage.event_running = 1;
+    if (def_checkpoint.recovery_dialog == NULL) {
+        port_log("checkpoint: showing recovery message %d", def_checkpoint.recovery_dialog_step);
+        u8 *text = (u8 *)def_message(def_checkpoint.recovery_dialog_step + 3);
+        if (def_checkpoint.recovery_dialog_step == 2) {
+            def_checkpoint.recovery_dialog = fieldstg_dialog_create_raw_player(text);
+            if (def_checkpoint.recovery_dialog == NULL) {
+                port_log("checkpoint: could not create character recovery dialog (field player unavailable)");
+                def_checkpoint.recovery_dialog_step = 0;
+                def_checkpoint.recovery_dialog_active = 0;
+                fieldstg_stage.event_running = 0;
+                return 0;
+            }
+        } else {
+            def_checkpoint.recovery_dialog = message_box_create(0x1004, text, -1);
+        }
+    }
+    def_checkpoint.recovery_dialog = heap_objects.try_run(def_checkpoint.recovery_dialog);
+    if (def_checkpoint.recovery_dialog == NULL) {
+        if (def_checkpoint.recovery_dialog_step < 2) {
+            def_checkpoint.recovery_dialog_step++;
+        } else {
+            def_checkpoint.recovery_dialog_step = 0;
+            def_checkpoint.recovery_dialog_active = 0;
+            fieldstg_stage.event_running = 0;
+        }
+    }
+    return 1;
+}
+
+void def_checkpoint_capture_blast_at_death(void) {
+    if (!def_on() || !def_checkpoint.valid) {
+        return;
+    }
+    int i;
+    for (i = 0; i < DEF_GAUGE_SLOTS; i++) {
+        def_checkpoint.blast_at_death[i] = records_state.gauges[i];
+    }
+    port_log("checkpoint: blast gauges captured at death");
 }
