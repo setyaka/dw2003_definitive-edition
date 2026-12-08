@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Definitive progression (resistance training without secondary stat loss):
-checks DEF_TRAIN_NO_STAT_LOSS=1 (default) and =0 (disabled) from port/game/definitive_progression.c."""
+"""Definitive progression: resistance training and the paid training rollback."""
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +14,8 @@ def run_case(tag, extra_defs, expected):
     cc = [
         "gcc", "-std=gnu99", "-Wall", "-Wextra", "-Werror",
         "-I", str(ROOT / "port/game"),
+        "-I", str(ROOT / "include"),
+        "-I", str(ROOT / "tests/host"),
         f"-DEXPECTED_ON={expected}",
         *extra_defs,
         str(ROOT / "port/game/definitive_progression.c"),
