@@ -1,6 +1,7 @@
 /* Definitive edition: progression and comfort. Pure where it can be
  * (tests/port/definitive.py compiles the rules), the game's hooks call in under #ifdef PC_PORT. */
 #include "definitive.h"
+#include "gamestate.h"
 
 /* ---- TP by the band of the level reached (the original gives 5 a level, to 99). After 50 only the Train Chip
  * gives TP. The ceiling stays DEF_TP_CAP on purpose: TP cannot be hoarded for the last gym. */
@@ -40,6 +41,15 @@ int def_tp_add(int tp, int level, int *lost) {
         return DEF_TP_CAP;
     }
     return tp + gain;
+}
+
+int def_train_forget(struct GamestateStats *current, const struct GamestateStats *before, int *money) {
+    if (current == NULL || before == NULL || money == NULL || *money < DEF_TRAIN_FORGET_GOLD) {
+        return 0;
+    }
+    *current = *before;
+    *money -= DEF_TRAIN_FORGET_GOLD;
+    return 1;
 }
 
 /* ---- Training pity (RAM-only, per TP tier so 1 TP cannot charge 5/10 TP). ---- */
