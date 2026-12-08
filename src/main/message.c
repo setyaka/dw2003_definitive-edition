@@ -1711,7 +1711,7 @@ MessageDialog *message_create_dialog(s32 arg0, s16 x, s16 y, void *arg3, s32 arg
     data->windows[1] = message_create_window(obj->layer_id, 1, obj->x + message_dialog_layouts[type].text_pos.x, obj->y + message_dialog_layouts[type].text_pos.y);
     data->windows[1]->set_page_lines(data->windows[1], 3);
     obj->messages = arg3;
-    text = funcs.get_entry(arg3, arg4);
+    text = arg4 < 0 ? (u8 *)arg3 : funcs.get_entry(arg3, arg4);
     /* A leading control code 7 (02 07 name 02 07?) puts its text in the first window. */
     if (text[i] == 2 && text[i + 1] == 7) {
         end = i + 2;

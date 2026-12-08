@@ -10613,6 +10613,9 @@ enum { FIGHTSTG_MSG_NORMAL, FIGHTSTG_MSG_KEEP, FIGHTSTG_MSG_DROP };
 #define FIGHTSTG_TOAST_FRAMES 90
 
 static s32 fightstg_message_port_class(s32 msg, const s32 *args) {
+    if (msg == 23) {
+        return FIGHTSTG_MSG_KEEP;
+    }
     if (msg == 1 && (args[0] == 0x52 || args[0] == 0x53)) {
         return FIGHTSTG_MSG_KEEP;
     }
