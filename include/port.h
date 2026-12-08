@@ -361,6 +361,7 @@ s32 def_blast_end_form(s32 slot, s32 form); /* the form a Blast/Chosen ends in (
 void def_blast_overheat_turn(int slot); /* the slot's own turn begins: the overheat counts down */
 int def_blast_heated(s32 id);        /* the Digimon `id` is still overheated: it fights, and tags in, as its Rookie */
 void def_blast_cool_party(void);     /* the inn's rest (Gatomon): the party's overheat is gone */
+int def_checkpoint_frame(void);      /* recovery dialogue after the checkpoint field has loaded */
 void def_story_frame(void);          /* the Velvet Room's story hooks (definitive_story.c), each idle field frame */
 int def_story_npc_talk(s32 actor_id, s32 msg);
 int def_story_npc_after_dialog(s32 actor_id, s32 *msg_out);
