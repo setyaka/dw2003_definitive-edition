@@ -144,6 +144,11 @@ static int tp_dirty = 1;
 static int tp_last_w, tp_last_h;
 static int tp_last_rect[4] = {-1, -1, -1, -1};
 static int tp_view_w = 1280, tp_view_h = 576;
+static int tp_game_bottom;
+static int tp_safe_left, tp_safe_right = 1280;
+static float tp_safe_left_norm;
+static float tp_safe_right_norm = 1.0f;
+static float tp_safe_bottom = 1.0f;
 
 static void tp_groups_reset(void) {
     for (int g = 0; g < N_GROUPS; g++) {
@@ -322,6 +327,37 @@ static void tp_compute_layout(int w, int h, TpLayout *L) {
     }
 }
 
+static void tp_compute_view_layout(TpLayout *L) {
+    int safe_bottom = (int)(tp_safe_bottom * (float)tp_view_h);
+    if (tp_view_h > tp_view_w && tp_game_bottom > 0 && tp_game_bottom < safe_bottom) {
+        int controls_h = safe_bottom - tp_game_bottom;
+        int controls_w = tp_safe_right - tp_safe_left;
+        if (controls_w <= 0) {
+            tp_safe_left = 0;
+            tp_safe_right = tp_view_w;
+            controls_w = tp_view_w;
+        }
+        tp_compute_layout(controls_w, controls_h, L);
+        L->dpad_cx += (float)tp_safe_left;
+        L->face_cx += (float)tp_safe_left;
+        L->dpad_cy += (float)tp_game_bottom;
+        L->face_cy += (float)tp_game_bottom;
+        L->tog_cy += (float)tp_game_bottom;
+        L->edit_cy += (float)tp_game_bottom;
+        L->ff_cy += (float)tp_game_bottom;
+        for (int i = 0; i < N_BTNS; i++) {
+            L->btns[i].cx += (float)tp_safe_left;
+            L->btns[i].cy += (float)tp_game_bottom;
+        }
+        for (int i = 0; i < N_UI; i++) {
+            L->ui[i].cx += (float)tp_safe_left;
+            L->ui[i].cy += (float)tp_game_bottom;
+        }
+    } else {
+        tp_compute_layout(tp_view_w, tp_view_h, L);
+    }
+}
+
 static int tp_hit_pill(const TpLayout *L, int idx, float px, float py, float pad) {
     float dx = fabsf(px - L->btns[idx].cx);
     float dy = fabsf(py - L->btns[idx].cy);
@@ -434,13 +470,13 @@ static void tp_recompute(void) {
     }
 
     TpLayout L;
-    tp_compute_layout(tp_view_w, tp_view_h, &L);
+    tp_compute_view_layout(&L);
 
     for (int i = 0; i < MAX_TOUCH_FINGERS; i++) {
         TouchFinger *f = &tp_fingers[i];
         if (!f->active) continue;
-        float px = f->x * (float)L.w;
-        float py = f->y * (float)L.h;
+        float px = f->x * (float)tp_view_w;
+        float py = f->y * (float)tp_view_h;
 
         if (f->role == ROLE_DPAD) {
             float dx = px - L.dpad_cx;
@@ -496,10 +532,11 @@ static void tp_drag(TouchFinger *f, float px, float py) {
     G->ox = f->sox + (px - f->sx) / fh;
     G->oy = f->soy + (py - f->sy) / fh;
     TpLayout L;
-    tp_compute_layout(tp_view_w, tp_view_h, &L);
+    tp_compute_view_layout(&L);
     float cx, cy, hw, hh;
     tp_group_box(&L, tp_sel_group, &cx, &cy, &hw, &hh);
-    if (cx < 0.0f || cx > (float)L.w || cy < 0.0f || cy > (float)L.h) {
+    if (cx < (float)tp_safe_left || cx > (float)tp_safe_right ||
+        cy < 0.0f || cy > (float)tp_view_h) {
         G->ox = ox;
         G->oy = oy;
     }
@@ -542,9 +579,9 @@ void port_touch_event(const void *sdl_event) {
     SDL_FingerID fid = e->tfinger.fingerID;
 
     TpLayout L;
-    tp_compute_layout(tp_view_w, tp_view_h, &L);
+    tp_compute_view_layout(&L);
     float px = fx * (float)L.w;
-    float py = fy * (float)L.h;
+    float py = fy * (float)tp_view_h;
 
     if (e->type == SDL_EVENT_FINGER_DOWN) {
         int slot = -1;
@@ -685,6 +722,21 @@ void port_touch_event(const void *sdl_event) {
         }
     }
     tp_recompute();
+}
+
+void port_touch_set_safe_area(float left, float right, float bottom) {
+    if (left < 0.0f) left = 0.0f;
+    if (left > 1.0f) left = 1.0f;
+    if (right < 0.0f) right = 0.0f;
+    if (right > 1.0f) right = 1.0f;
+    if (bottom < 0.0f) bottom = 0.0f;
+    if (bottom > 1.0f) bottom = 1.0f;
+    if (tp_safe_left_norm != left || tp_safe_right_norm != right || tp_safe_bottom != bottom) {
+        tp_safe_left_norm = left;
+        tp_safe_right_norm = right;
+        tp_safe_bottom = bottom;
+        tp_dirty = 1;
+    }
 }
 
 /* ---- Anti-aliased BGRA8888 software drawing helpers ---- */
@@ -1010,6 +1062,19 @@ int port_touch_draw_rgba(uint32_t *rgba, int w, int h, const int game_rect[4]) {
     }
     tp_view_w = w;
     tp_view_h = h;
+    int game_bottom = 0;
+    if (h > w && game_rect != NULL && game_rect[3] > 0) {
+        game_bottom = game_rect[1] + game_rect[3];
+        if (game_bottom <= 0 || game_bottom >= h) game_bottom = 0;
+    }
+    int safe_left = h > w ? (int)(tp_safe_left_norm * (float)w) : 0;
+    int safe_right = h > w ? (int)(tp_safe_right_norm * (float)w) : w;
+    if (game_bottom != tp_game_bottom || safe_left != tp_safe_left || safe_right != tp_safe_right) {
+        tp_game_bottom = game_bottom;
+        tp_safe_left = safe_left;
+        tp_safe_right = safe_right;
+        tp_dirty = 1;
+    }
     {
         int has_gamepad = SDL_HasGamepad() ? 1 : 0;
         if (has_gamepad && !tp_had_gamepad) {
@@ -1044,7 +1109,7 @@ int port_touch_draw_rgba(uint32_t *rgba, int w, int h, const int game_rect[4]) {
     memset(rgba, 0, (size_t)w * (size_t)h * sizeof(uint32_t));
 
     TpLayout L;
-    tp_compute_layout(w, h, &L);
+    tp_compute_view_layout(&L);
     /* The bigger pad lies on the picture's edges on most phones: translucent enough to see the game through. */
     float alpha_scale = 0.85f;
 
