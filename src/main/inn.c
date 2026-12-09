@@ -219,6 +219,9 @@ void inn_update_dialog(Inn *obj, InnData *data) {
     case 23:
         if (data->fade->base.state == OBJECT_STATE_DONE) {
             sound_module.play(obj->saved_sound);
+#ifdef PC_PORT
+            def_checkpoint_after_inn();
+#endif
             obj->base.state = OBJECT_STATE_END;
         }
         break;
