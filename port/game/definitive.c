@@ -52,6 +52,7 @@ static int log_turns[2];   /* turns taken per side, for the "end" line */
 static int log_battle = -1;
 static s32 checkpoint_teleport_pending;
 static s32 checkpoint_teleport_target;
+static u32 ko_points;
 
 static int log_on(void) {
     if (!log_armed) {
@@ -283,6 +284,7 @@ void def_new_game_hero(int kaili) {
 }
 
 void def_new_game_apply(void) {
+    ko_points = 0;
     def_save_flag_set(DEF_SAVE_HARD, new_game_hard);
     def_save_flag_set(DEF_SAVE_KAILI, new_game_kaili);
     new_game_hard = 0;
@@ -1208,6 +1210,7 @@ void def_savestate(struct PortState *s) {
     PORT_STATE_VAR(s, def_checkpoint); /* battle checkpoint for revive at Guardromon */
     PORT_STATE_VAR(s, checkpoint_teleport_target);
     PORT_STATE_VAR(s, checkpoint_teleport_pending);
+    PORT_STATE_VAR(s, ko_points);
 }
 
 static int target_slot(void) {
@@ -2928,11 +2931,45 @@ int def_revive_hp(int item, int max_hp) {
 }
 
 /* ---- Battle Checkpoint System ----
- * Card load / Guardromon SAVE / completed teleport: party, LV, EXP, blast gauges, map
+ * Card load / Guardromon SAVE / completed teleport / paid inn rest: party, LV, EXP, blast gauges, map
  * Start Battle:    capture party HP/MP (pre-battle)
  * Battle KO:       capture blast gauges at death
  * Battle Loss:     restore HP/MP pre-battle, blast gauges to death pos, return to checkpoint */
 DefCheckpoint def_checkpoint = {0};
+
+int def_ko_points_bonus(void) {
+    u32 points;
+
+    if (!def_on()) {
+        return 0;
+    }
+    points = ko_points < 3 ? ko_points : 3;
+    return (int)points * 8;
+}
+
+void def_ko_points_add_respawn(s32 party_count) {
+    u32 points;
+
+    if (!def_on() || party_count <= 0) {
+        return;
+    }
+    points = party_count >= 3 ? 3 : 1;
+    if (ko_points > 0xFFFFFFFFu - points) {
+        ko_points = 0xFFFFFFFFu;
+    } else {
+        ko_points += points;
+    }
+    port_log("KO points: respawn with %d Digimon, added %u (total %u)",
+             party_count, points, ko_points);
+}
+
+void def_ko_points_apply_result(s32 side, s32 succeeded) {
+    if (!def_on() || side == 0 || !succeeded || ko_points == 0) {
+        return;
+    }
+    ko_points = ko_points > 3 ? ko_points - 3 : 0;
+    port_log("KO points: enemy KO effect succeeded, spent 3 (total %u)", ko_points);
+}
 
 void def_checkpoint_save(void) {
     if (!def_on()) {
@@ -2942,6 +2979,7 @@ void def_checkpoint_save(void) {
     def_checkpoint.recovery_dialog_step = 0;
     def_checkpoint.recovery_dialog_active = 0;
     def_checkpoint.recovery_dialog = NULL;
+    def_checkpoint.inn_position = 0;
     int i;
     for (i = 0; i < 3; i++) {
         int id = gamestate_data.funcs.get_party_member(i);
@@ -2959,6 +2997,9 @@ void def_checkpoint_save(void) {
         def_checkpoint.blast_at_death[i] = records_state.gauges[i];
     }
     def_checkpoint.map = (short)gamestate_data.funcs.get_map();
+    def_checkpoint.player_x = gamestate_data.player_pos.x;
+    def_checkpoint.player_y = gamestate_data.player_pos.y;
+    def_checkpoint.player_dir = gamestate_data.player_dir;
     def_checkpoint.valid = 1;
     port_log("checkpoint: saved at map 0x%X (party %d,%d,%d LV %d,%d,%d)",
              def_checkpoint.map,
@@ -2966,10 +3007,20 @@ void def_checkpoint_save(void) {
              def_checkpoint.lv[0], def_checkpoint.lv[1], def_checkpoint.lv[2]);
 }
 
+void def_checkpoint_after_inn(void) {
+    if (!def_on()) {
+        return;
+    }
+    def_checkpoint_save();
+    def_checkpoint.inn_position = 1;
+    port_log("checkpoint: inn rest saved at map 0x%X", def_checkpoint.map);
+}
+
 void def_checkpoint_after_card_load(void) {
     if (!def_on()) {
         return;
     }
+    ko_points = 0;
     def_checkpoint_save();
     if (def_checkpoint.valid) {
         def_checkpoint.recovery_dialog_step = 1;
@@ -3009,6 +3060,8 @@ void def_checkpoint_capture_prebattle(void) {
 }
 
 int def_checkpoint_restore(void) {
+    int party_count = 0;
+
     if (!def_on()) {
         port_log("checkpoint: restore skipped (definitive mode is off)");
         return 0;
@@ -3033,7 +3086,14 @@ int def_checkpoint_restore(void) {
         }
     }
     s32 x, y, dir;
-    if (dw3_travel_node(def_checkpoint.map, &x, &y, &dir)) {
+    if (def_checkpoint.inn_position) {
+        gamestate_data.player_pos.x = def_checkpoint.player_x;
+        gamestate_data.player_pos.y = def_checkpoint.player_y;
+        gamestate_data.player_dir = def_checkpoint.player_dir;
+        fieldstg_stage.return_pos.x = def_checkpoint.player_x;
+        fieldstg_stage.return_pos.y = def_checkpoint.player_y;
+        fieldstg_stage.return_dir = def_checkpoint.player_dir;
+    } else if (dw3_travel_node(def_checkpoint.map, &x, &y, &dir)) {
         gamestate_data.player_pos.x = x << 8;
         gamestate_data.player_pos.y = y << 8;
         gamestate_data.player_dir = dir;
@@ -3049,6 +3109,12 @@ int def_checkpoint_restore(void) {
     def_checkpoint.recovery_dialog_step = 1;
     def_checkpoint.recovery_dialog_active = 0;
     def_checkpoint.recovery_dialog = NULL;
+    for (i = 0; i < 3; i++) {
+        if (gamestate_data.funcs.get_party_member(i) >= 0) {
+            party_count++;
+        }
+    }
+    def_ko_points_add_respawn(party_count);
     port_log("checkpoint: restored to map 0x%X, blast gauges preserved at death position",
              def_checkpoint.map);
     return 1;
