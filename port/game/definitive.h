@@ -161,21 +161,25 @@ int def_chain_take_extra(DefChain *c);              /* about to take the next ev
 #define DEF_GAUGE_SLOTS 8            /* Digimon slots in records_state.gauges */
 #define DEF_GAUGE_MAX 1000           /* maximum valid Blast Gauge value (0..1000) */
 
-/* Battle checkpoint: seeded from a card load and refreshed at Guardromon or after teleport.
- * Checkpoint:        party, LV, EXP, blast gauges, map
+/* Battle checkpoint: seeded from a card load and refreshed at Guardromon, after teleport, or after an inn rest.
+ * Checkpoint:        party, LV, EXP, blast gauges, map and position
  * Start Battle:    capture party HP/MP (pre-battle)
  * Battle KO:       capture blast gauges at death
  * Battle Loss:     restore HP/MP pre-battle, blast gauges to death pos, return to checkpoint */
 typedef struct DefCheckpoint {
     signed char valid;              /* 1 = checkpoint exists */
-    short party[3];                 /* the party's Digimon at Guardromon SAVE */
-    short lv[3];                    /* their levels at Guardromon SAVE */
-    int exp[3];                     /* their EXP at Guardromon SAVE */
+    short party[3];                 /* the party's Digimon at checkpoint */
+    short lv[3];                    /* their levels at checkpoint */
+    int exp[3];                     /* their EXP at checkpoint */
     short hp_at_battle[3];          /* their HP at battle start (pre-battle) */
     short mp_at_battle[3];          /* their MP at battle start (pre-battle) */
-    short gauges[DEF_GAUGE_SLOTS];  /* blast gauges at Guardromon SAVE */
-    short map;                      /* the field map (Guardromon location) */
+    short gauges[DEF_GAUGE_SLOTS];  /* blast gauges at checkpoint */
+    short map;                      /* the field map */
     short blast_at_death[DEF_GAUGE_SLOTS]; /* blast gauges at moment of death (preserved) */
+    s32 player_x;                   /* field position at checkpoint, in 24.8 coordinates */
+    s32 player_y;
+    s32 player_dir;
+    signed char inn_position;       /* 1 = checkpoint position was captured after a paid inn rest */
     signed char recovery_dialog_step; /* 1..2: show recovery messages after the field map loads */
     signed char recovery_dialog_active;
     Object *recovery_dialog;
@@ -183,12 +187,16 @@ typedef struct DefCheckpoint {
 extern DefCheckpoint def_checkpoint;
 
 void def_checkpoint_save(void);           /* capture current party/LV/EXP/gauges/map */
+void def_checkpoint_after_inn(void);      /* capture the checkpoint after a paid inn rest */
 void def_checkpoint_after_card_load(void); /* rebuilds the checkpoint and queues recovery messages */
 void def_checkpoint_after_teleport(s32 map); /* save a new checkpoint after the destination map is active */
 void def_checkpoint_capture_prebattle(void); /* call at battle start: captures party HP/MP */
 int def_checkpoint_restore(void);         /* call on battle loss: restores HP/MP/map, returns 1 if restored */
 int def_checkpoint_frame(void);            /* show recovery messages after the checkpoint field is ready */
 void def_checkpoint_capture_blast_at_death(void); /* call in wfightmn_knockout: saves blast gauges at death */
+int def_ko_points_bonus(void); /* bonus to an enemy's KO chance from up to three accumulated points */
+void def_ko_points_add_respawn(s32 party_count); /* add points after a full-party checkpoint respawn */
+void def_ko_points_apply_result(s32 side, s32 succeeded); /* spend three points after an enemy KO roll succeeds */
 
 /* Travel/teleport network (definitive_travel.c): node coordinates for Guardromon locations */
 int dw3_travel_node(s32 map, s32 *x, s32 *y, s32 *dir); /* returns 1 if node found, sets x/y/dir in pixels */
