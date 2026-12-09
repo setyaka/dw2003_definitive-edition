@@ -14004,6 +14004,7 @@ s32 fightstg_rules_roll_knockout(u8 side, s32 id) {
     RecordsTechnique *rec;
     s32 value;
     s32 chance;
+    s32 succeeded;
 
     if (side == 0) {
         if (records_state.blocked[4] != 0) {
@@ -14024,13 +14025,22 @@ s32 fightstg_rules_roll_knockout(u8 side, s32 id) {
         value = rec->effect_chance + stats->stats[3] / 8;
     }
     chance = value - (target->resists[11] + target->resists[6] + target->stats[3] / 2) / 8;
+#ifdef PC_PORT
+    if (side != 0) {
+        chance += def_ko_points_bonus();
+    }
+#endif
     if (chance <= 0) {
         chance = 1;
     }
     if (chance >= 0x80) {
         chance = 0x7F;
     }
-    return (pad_random.next() & 0x7F) < chance;
+    succeeded = (pad_random.next() & 0x7F) < chance;
+#ifdef PC_PORT
+    def_ko_points_apply_result(side, succeeded);
+#endif
+    return succeeded;
 }
 
 s32 fightstg_rules_roll_steal(u8 side, s32 id) {
