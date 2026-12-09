@@ -54,6 +54,25 @@ JNIEXPORT void JNICALL Java_com_al4xdev_dw2003_Dw3Activity_nativeOnBackupMemoryC
 static volatile int saf_rep_done;
 static volatile int saf_rep_ok;
 
+static int android_request_game_orientation(int portrait) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject activity = (jobject)SDL_GetAndroidActivity();
+    if (!env || !activity) return 0;
+
+    jclass cls = (*env)->GetObjectClass(env, activity);
+    jmethodID mid = cls ? (*env)->GetMethodID(env, cls, "setGameOrientation", "(Z)Z") : NULL;
+    int ok = 0;
+    if (!mid && (*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (mid) {
+        jboolean applied = (*env)->CallBooleanMethod(env, activity, mid, portrait ? JNI_TRUE : JNI_FALSE);
+        if (!(*env)->ExceptionCheck(env)) ok = applied == JNI_TRUE;
+        else (*env)->ExceptionClear(env);
+    }
+    if (cls) (*env)->DeleteLocalRef(env, cls);
+    (*env)->DeleteLocalRef(env, activity);
+    return ok;
+}
+
 JNIEXPORT void JNICALL Java_com_al4xdev_dw2003_Dw3Activity_nativeOnReplaceMemoryCard(JNIEnv *env, jclass cls, jboolean ok) {
     (void)env;
     (void)cls;
@@ -236,6 +255,10 @@ int main(int argc, char **argv) {
     int lrc = dw3_android_launcher_run(1 /* PLAT_SDL */, NULL, &touch_pad, &log_level, disc, sizeof(disc));
     if (lrc != 0 || !disc[0]) {
         return 0;
+    }
+    const char *layout = getenv("DW3_ANDROID_LAYOUT");
+    if (!android_request_game_orientation(layout != NULL && strcmp(layout, "portrait") == 0)) {
+        fprintf(stderr, "android: could not apply game orientation\n");
     }
 
     dw3_touch_pad_set_enabled(touch_pad);
