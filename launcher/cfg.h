@@ -7,6 +7,7 @@
 enum { A_CROSS, A_SQUARE, A_CIRCLE, A_TRIANGLE, A_L1, A_R1, A_START, A_SELECT, A_COUNT };
 enum { H_FIGHT, H_TECH, H_DV, H_TAG, H_ITEM, H_RUN, H_INSPECT, H_BLAST, H_COUNT };
 enum { LAYOUT_PS1, LAYOUT_XBOX, LAYOUT_NINTENDO, LAYOUT_CUSTOM };
+enum { ANDROID_WIDE_OFF, ANDROID_WIDE_AUTO, ANDROID_WIDE_PORTRAIT };
 /* The KEYBOARD screen's keys, in its order (and keys.map's): the d-pad, then the PS1 buttons as CONTROLS lists them. */
 enum { KB_UP, KB_DOWN, KB_LEFT, KB_RIGHT, KB_CROSS, KB_CIRCLE, KB_TRIANGLE, KB_SQUARE, KB_L1, KB_R1, KB_L2, KB_R2,
        KB_START, KB_SELECT, KB_COUNT };
@@ -32,6 +33,7 @@ typedef struct Cfg {
     int logs;                /* 0 off 1 soft 2 heavy */
     int led;                 /* the led_bar mod's switch in settings.json */
     int widescreen;          /* 0 off, 1 16:9 (needs GPU renderer on PC) */
+    int android_wide_mode;   /* Android VIDEO: OFF, AUTO, or portrait game with touch controls below */
     int fullscreen;          /* 1 on handheld, 0/1 on PC */
     int touch_pad;           /* 1 show floating virtual gamepad on Android, 0 hide */
     int fill;                /* 1 fill screen preserving aspect, 0 exact integer scale (PC) */
