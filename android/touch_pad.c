@@ -8,8 +8,8 @@
  *
  * Editing: the right corner button opens the layout editor over the running game (the pad sends nothing while it is
  *   open). Each group (D-pad, face buttons, L1/L2/SELECT, R1/R2/START) is dragged to its place and sized with the
- *   - and + buttons in the middle; RESET puts the defaults back, OK leaves. The layout is kept in touch_layout.cfg in
- *   the app's files directory, as offsets in screen heights, so it survives a rotation or a resolution change.
+ *   - and + buttons in the middle; RESET puts the defaults back, OK leaves. Portrait uses its own layout file;
+ *   landscape Off/Auto share touch_layout.cfg. Both store offsets in screen heights, so they survive a resolution change.
  *
  * Fluidity:
  *   - Physical-pixel hitboxes (zero aspect-ratio distortion on wide screens).
@@ -47,6 +47,7 @@ extern void dw3_touch_fast_forward_set(int on); /* port/game/game_mods.c */
 
 #define MAX_TOUCH_FINGERS 8
 #define TP_LAYOUT_FILE "touch_layout.cfg"
+#define TP_LAYOUT_PORTRAIT_FILE "touch_layout_portrait.cfg"
 
 enum {
     ROLE_NONE = 0,
@@ -161,9 +162,14 @@ static float tp_clampf(float v, float lo, float hi) {
     return v < lo ? lo : v > hi ? hi : v;
 }
 
+static const char *tp_layout_path(void) {
+    const char *layout = getenv("DW3_ANDROID_LAYOUT");
+    return layout != NULL && strcmp(layout, "portrait") == 0 ? TP_LAYOUT_PORTRAIT_FILE : TP_LAYOUT_FILE;
+}
+
 static void tp_layout_load(void) {
     tp_groups_reset();
-    FILE *f = fopen(TP_LAYOUT_FILE, "r");
+    FILE *f = fopen(tp_layout_path(), "r");
     if (!f) return;
     int g;
     float ox, oy, s;
@@ -177,7 +183,7 @@ static void tp_layout_load(void) {
 }
 
 static void tp_layout_save(void) {
-    FILE *f = fopen(TP_LAYOUT_FILE, "w");
+    FILE *f = fopen(tp_layout_path(), "w");
     if (!f) return;
     for (int g = 0; g < N_GROUPS; g++) {
         fprintf(f, "%d %.4f %.4f %.3f\n", g, tp_groups[g].ox, tp_groups[g].oy, tp_groups[g].s);
@@ -327,6 +333,24 @@ static void tp_compute_layout(int w, int h, TpLayout *L) {
     }
 }
 
+static void tp_compute_portrait_layout(int w, int h, TpLayout *L) {
+    /* The portrait width is the landscape-equivalent height; use it for the default controls. */
+    int reference_h = w;
+    if (reference_h < 1) reference_h = 1;
+    if (reference_h > h) reference_h = h;
+    tp_compute_layout(w, reference_h, L);
+
+    float bottom_offset = (float)(h - reference_h);
+    L->dpad_cy += bottom_offset;
+    L->face_cy += bottom_offset;
+    for (int i = BTN_CROSS; i <= BTN_TRIANGLE; i++) {
+        L->btns[i].cy += bottom_offset;
+    }
+    for (int i = 0; i < N_UI; i++) {
+        L->ui[i].cy += bottom_offset * 0.5f;
+    }
+}
+
 static void tp_compute_view_layout(TpLayout *L) {
     int safe_bottom = (int)(tp_safe_bottom * (float)tp_view_h);
     if (tp_view_h > tp_view_w && tp_game_bottom > 0 && tp_game_bottom < safe_bottom) {
@@ -337,7 +361,7 @@ static void tp_compute_view_layout(TpLayout *L) {
             tp_safe_right = tp_view_w;
             controls_w = tp_view_w;
         }
-        tp_compute_layout(controls_w, controls_h, L);
+        tp_compute_portrait_layout(controls_w, controls_h, L);
         L->dpad_cx += (float)tp_safe_left;
         L->face_cx += (float)tp_safe_left;
         L->dpad_cy += (float)tp_game_bottom;
@@ -526,12 +550,14 @@ static void tp_recompute(void) {
 
 /* The editor's drag: the group follows the finger, its anchor kept on the screen. */
 static void tp_drag(TouchFinger *f, float px, float py) {
-    float fh = (float)tp_view_h;
+    TpLayout L;
+    tp_compute_view_layout(&L);
+    float fh = (float)L.h;
+    if (fh <= 0.0f) fh = (float)tp_view_h;
     TpGroup *G = &tp_groups[tp_sel_group];
     float ox = G->ox, oy = G->oy;
     G->ox = f->sox + (px - f->sx) / fh;
     G->oy = f->soy + (py - f->sy) / fh;
-    TpLayout L;
     tp_compute_view_layout(&L);
     float cx, cy, hw, hh;
     tp_group_box(&L, tp_sel_group, &cx, &cy, &hw, &hh);
