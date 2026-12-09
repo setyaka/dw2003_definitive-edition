@@ -5,6 +5,8 @@
 
 void dw3_touch_pad_set_enabled(int enabled);
 int dw3_touch_pad_enabled(void);
+/* Safe horizontal edges and lower edge for portrait controls, normalized against SDL output dimensions. */
+void port_touch_set_safe_area(float left, float right, float bottom);
 /* The face buttons as the player's controller setting has them, indexed cross, square, circle, triangle (cfg.h's A_*
  * order): place[i] is where that PS1 button sits (TP_PLACE_*), letter[i] the letter the game shows for it ('A', 'B',
  * 'X', 'Y'), or '-' to keep the PS1 shapes. Without a call, or with places that do not cover the four spots once
