@@ -158,6 +158,7 @@ void cfg_defaults(Cfg *c) {
     c->led = (!is_pc && !is_android);
     c->fullscreen = (is_pc && !is_android) ? 0 : 1;
     c->widescreen = (is_pc || is_android) ? 1 : 0;
+    c->android_wide_mode = ANDROID_WIDE_AUTO;
     c->touch_pad = is_android ? 1 : 0;
     c->fill = (is_pc || is_android);
     c->scale = (is_pc || is_android) ? 0 : 2;
@@ -511,6 +512,7 @@ static void read_keys_map(Cfg *c) {
 
 void cfg_load(Cfg *c) {
     char path[600], line[1400];
+    int android_wide_mode_set = 0;
     cfg_defaults(c);
     migrate_config_files(); /* tui.state's old defaults take the new ones (migrate.c) */
     path_of(path, sizeof(path), "tui.state");
@@ -546,6 +548,11 @@ void cfg_load(Cfg *c) {
         else if (!strcmp(line, "bbuf")) c->bbuf = n < 0 ? 0 : n > 2 ? 2 : n;
         else if (!strcmp(line, "logs")) c->logs = n < 0 ? 0 : n > 2 ? 2 : n;
         else if (!strcmp(line, "widescreen")) c->widescreen = n != 0;
+        else if (!strcmp(line, "android_wide_mode")) {
+            c->android_wide_mode = n < ANDROID_WIDE_OFF || n > ANDROID_WIDE_PORTRAIT
+                                     ? ANDROID_WIDE_AUTO : n;
+            android_wide_mode_set = 1;
+        }
         else if (!strcmp(line, "fullscreen")) c->fullscreen = n != 0;
         else if (!strcmp(line, "touch_pad")) c->touch_pad = n != 0;
         else if (!strcmp(line, "fill")) c->fill = n != 0;
@@ -643,6 +650,15 @@ void cfg_load(Cfg *c) {
             }
         }
         free(j);
+    }
+    if (is_android) {
+        if (!android_wide_mode_set) {
+            c->android_wide_mode = c->widescreen ? ANDROID_WIDE_AUTO : ANDROID_WIDE_OFF;
+        }
+        if (c->renderer_pc && c->android_wide_mode == ANDROID_WIDE_AUTO) {
+            c->android_wide_mode = ANDROID_WIDE_OFF;
+        }
+        c->widescreen = c->android_wide_mode == ANDROID_WIDE_AUTO && !c->renderer_pc;
     }
 }
 
@@ -796,6 +812,10 @@ int cfg_save(const Cfg *c) {
              "bmem=%d\nbbuf=%d\nwidescreen=%d\nfullscreen=%d\ntouch_pad=%d\nfill=%d\nhh_video=%d\nfmv_autocrop=%d\nscale=%d\nrenderer_pc=%d\nfilter=%d\niscale=%d\nsubpixel=%d\n",
              c->hz, c->ff ? 1 : 0, ff_names[c->ff ? c->ff : 3], ff_pad_str, c->load, c->skip, c->battles, c->hit, c->btext, SCHEMA_TUI_STATE,
              c->bmem, c->bbuf, c->widescreen, c->fullscreen, c->touch_pad, c->fill, c->hh_video, c->fmv_autocrop, c->scale, c->renderer_pc, c->filter, c->iscale, c->subpixel);
+    if (is_android) {
+        snprintf(line, sizeof(line), "android_wide_mode=%d\n", c->android_wide_mode);
+        strcat(text, line);
+    }
     if (disc_path[0]) {
         snprintf(line, sizeof(line), "disc=%s\n", disc_path);
         strcat(text, line);
