@@ -54,6 +54,16 @@ Dokumen ini merangkum perubahan fitur yang ada pada working tree branch `v1` dib
 - Fitur ini mengelola `card1.mcd`; jangan menganggapnya sebagai backup semua file atau slot
   lain.
 
+## Layout portrait Android
+
+- Menu Android `VIDEO > WIDESCREEN` menyediakan pilihan `OFF`, `AUTO`, dan `PORTRAIT`.
+  Pilihan portrait diterapkan saat bermain, bukan saat launcher dibuka.
+- Dalam mode `PORTRAIT`, game 4:3 ditampilkan di bagian atas tanpa stretch atau crop.
+  Touch pad memakai ruang aman yang tersisa di bawahnya; kontrol multi-touch tetap mendukung
+  arah dan tombol aksi bersamaan.
+- Perubahan viewport dan orientasi dibatasi ke Android. Resolusi internal game dan filter
+  tidak diubah.
+
 ## Perubahan lain pada branch
 
 - Multiplier battle experience untuk form digivolution diturunkan dari 14x menjadi 4x.
@@ -88,9 +98,9 @@ per file, dengan README pada commit terakhir.
 | `tests/port/definitive_train_loss.py` | Menjalankan tes biaya dan pemulihan training. |
 | `tests/port/definitive_train_loss_driver.c` | Menguji Gold kurang/cukup, pemulihan stats/TP, dan biaya training. |
 | `tests/port/mods.py` | Memperbarui keterangan skenario XP form pada tes mod. |
-| `android/app/src/main/java/com/al4xdev/dw2003/Dw3Activity.java` | Membuka document picker, mengekspor kartu, dan menyalin import ke staging sambil memvalidasi ukuran/header. |
-| `android/android_entry.c` | Menjembatani callback Java ke launcher/native import. |
-| `launcher/main_android.c` | Menambahkan pilihan SAVES, backup kartu lokal sebelum penggantian, validasi staging, dan pemindahan expansion lama ke `.prev`. |
+| `android/app/src/main/java/com/al4xdev/dw2003/Dw3Activity.java` | Membuka document picker, mengekspor kartu, memvalidasi import, dan menerapkan orientasi portrait hanya saat bermain. |
+| `android/android_entry.c` | Menjembatani callback Java ke launcher/native import dan menerapkan orientasi game. |
+| `launcher/main_android.c` | Menambahkan pilihan SAVES, backup dan validasi kartu lokal, serta pilihan mode Widescreen Android. |
 | `launcher/i18n.h` | Menambahkan label, status, dan progres ekspor/import untuk bahasa launcher yang tersedia. |
 | `src/fightstg/fightstg_model.c` | Memotong geometri portrait di batas frame horizontal pada renderer widescreen. |
 | `.ci-cd/android/build_android.sh` | Memperbarui panduan prasyarat build lokal ke Gradle 8.7, JDK 17, Android SDK/NDK, dan SDL3. |
@@ -101,7 +111,12 @@ per file, dengan README pada commit terakhir.
 | `src/fightstg/fightstg_8008D3B4.c` | Mendukung dialog raw recovery dan argumen pesan defeat; menambahkan bonus peluang KO musuh serta konsumsi poin setelah roll sukses. |
 | `tests/port/definitive_buffs_stub.c` | Menyediakan stub field/dialog yang dibutuhkan driver tes saat menautkan `definitive.c`. |
 | `tests/port/definitive_buffs_driver.c` | Menguji penambahan, batas bonus, konsumsi, dan reset KO points. |
-| `README-v1.md` | Mencatat cakupan branch, fallback bahasa, verifikasi dan tes manual; merangkum checkpoint inn serta KO points. |
+| `launcher/cfg.c` | Menyimpan mode Widescreen Android `OFF` / `AUTO` / `PORTRAIT`. |
+| `launcher/cfg.h` | Mendefinisikan enum mode Widescreen Android. |
+| `android/touch_pad.c` | Menata touch pad di ruang bawah viewport portrait dan menghormati safe area. |
+| `android/touch_pad.h` | Mendeklarasikan hook safe-area touch pad. |
+| `psxstack/runtime/video.c` | Mengatur orientasi dan viewport 4:3 di atas khusus Android portrait. |
+| `README-v1.md` | Mencatat cakupan branch, layout portrait Android, fallback bahasa, verifikasi dan tes manual; merangkum checkpoint inn serta KO points. |
 
 ## Bahasa dan fallback text override
 
@@ -126,6 +141,11 @@ Yang berhasil dijalankan:
 - `adb install -r` — berhasil pada perangkat `I2407`; paket terpasang sebagai versionCode 912
   (`0.9.12-dev`). Aplikasi berhasil dijalankan dan proses tetap aktif tanpa `FATAL EXCEPTION`
   pada logcat yang diperiksa. APK ini ditandatangani dengan debug key.
+- Self-test launcher Android — lulus, termasuk siklus mode `OFF` → `AUTO` → `PORTRAIT` serta
+  penyimpanan dan pemuatan ulang pilihan portrait.
+- Build Android lokal terbaru dengan Gradle 8.12 dan SDL3 lokal — berhasil; APK `0.9.13-dev`
+  lolos pemeriksaan arsip dan berhasil dipasang pada perangkat `I2407`.
+- `cmake --build build/port --target dw2003` — berhasil setelah perubahan renderer Android.
 
 `scripts/test.sh --layer 1` belum selesai seluruhnya: census dan host compile probe lulus,
 tetapi golden tests berhenti karena emulator `tools/redux/pcsx-redux` tidak tersedia.
