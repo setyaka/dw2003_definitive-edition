@@ -4,23 +4,36 @@ Dokumen ini merangkum perubahan fitur yang ada pada working tree branch `v1` dib
 `8c8066e` (setelah sync dengan `main`). Ini bukan catatan rilis final. Berkas lokal yang tidak terlacak, seperti
 `android/local.properties`, tidak termasuk dalam rangkuman.
 
-## Checkpoint Guardromon
+## Checkpoint Guardromon dan inn
 
 - Checkpoint runtime dibuat setelah save memory card dimuat.
-- Checkpoint diperbarui saat pemain menyimpan di Guardromon dan setelah teleport sampai ke
-  map tujuan.
-- Data checkpoint mencatat party, level/EXP, Blast Gauge, dan map. Ini bukan salinan lengkap
-  seluruh save dan bukan fitur untuk membatalkan semua progres.
+- Checkpoint diperbarui saat pemain menyimpan di Guardromon, setelah teleport sampai ke map
+  tujuan, dan setelah selesai menginap di inn.
+- Saat kalah, checkpoint inn terakhir mengembalikan pemain ke posisi saat istirahat.
+- Data checkpoint mencatat party, level/EXP, Blast Gauge, map, dan posisi field untuk inn. Ini
+  bukan salinan lengkap seluruh save dan bukan fitur untuk membatalkan semua progres.
 
 ## Load, pesan recovery, dan kalah battle
 
 - Load memory card mengantrekan pesan recovery setelah field siap.
 - Saat kalah dalam battle biasa, pesan kekalahan ditampilkan lebih dahulu; sesudahnya pemain
-  dipulihkan ke checkpoint Guardromon terakhir.
-- HP/MP party dipulihkan ke nilai sebelum battle. Blast Gauge menggunakan nilai saat party
-  tumbang, bukan nilai checkpoint.
+  dipulihkan ke checkpoint terbaru (Guardromon, teleport, atau inn).
+- HP/MP party selalu dipulihkan ke nilai sebelum battle. Blast Gauge menggunakan nilai saat
+  party tumbang, bukan nilai checkpoint.
 - Jika checkpoint tidak tersedia, alur kembali ke game-over map lama. Beberapa battle
   khusus/story tetap menggunakan alur kekalahan mereka sendiri.
+
+## KO points
+
+- Counter party-wide bertambah hanya setelah seluruh party tumbang dan pemain berhasil
+  respawn ke checkpoint: +3 jika membawa 3 Digimon, atau +1 jika membawa 1–2 Digimon.
+- KO biasa pada satu Digimon tidak menambah poin. Counter tidak dibatasi dan tetap ada antar-battle.
+- Saat musuh berhasil memakai efek KO terhadap party, peluang roll tersebut mendapat bonus
+  +8/128 per poin, maksimal tiga poin (+24/128). Resist KO, resist Dark, dan Wisdom target
+  tetap dihitung; peluang akhir tetap dibatasi seperti sebelumnya.
+- Roll musuh yang sukses menghabiskan 3 poin, atau sisa poin jika kurang dari 3. Roll gagal
+  tidak menghabiskan poin. Counter direset saat New Game atau load memory card; counter
+  runtime disertakan dalam save-state emulator.
 
 ## Forget Training
 
@@ -52,28 +65,28 @@ Dokumen ini merangkum perubahan fitur yang ada pada working tree branch `v1` dib
 
 ## Peta commit dan file perubahan utama
 
-Setiap baris tabel di bawah menjadi satu commit; jika satu baris mencantumkan beberapa file,
-semua file pada baris tersebut masuk ke commit yang sama.
+Setiap file dicantumkan satu kali. Jika file yang sama disentuh oleh beberapa perubahan,
+penjelasannya digabung. Perubahan working tree saat ini direncanakan sebagai satu commit
+per file, dengan README pada commit terakhir.
 
 | File | Perubahan |
 |---|---|
-| `include/port.h` | Mendeklarasikan hook field-frame untuk pesan recovery. |
 | `include/stgtrain.h` | Menambahkan snapshot training yang hanya ada pada build `PC_PORT`. |
-| `port/game/definitive.c` | Menyimpan/memulihkan checkpoint, mengatur pesan recovery, dan memakai override English sebagai fallback bahasa. |
-| `port/game/definitive.h` | Mendefinisikan API/struktur checkpoint, biaya Forget Training, dan multiplier XP form 4x. |
 | `port/game/definitive_travel.c` | Memperbarui checkpoint saat save di Guardromon dan setelah teleport selesai. |
 | `port/game/definitive_progression.c` | Memulihkan snapshot stats/TP training dan memotong biaya 100G hanya jika Gold cukup. |
-| `port/game/definitive_text.c`, `port/game/definitive_text_lang.inc` | Tabel hasil generator untuk teks baru dan fallback override. |
-| `tools/text_override/en.txt` | Sumber English untuk recovery, defeat, dan pilihan Forget Training. |
+| `port/game/definitive_text.c` | Menyediakan tabel hasil generator untuk teks baru. |
+| `port/game/definitive_text_lang.inc` | Menyediakan data bahasa untuk teks baru dan fallback override. |
+| `tools/text_override/en.txt` | Menyediakan sumber English untuk recovery, defeat, dan pilihan Forget Training. |
 | `src/stgmcard/stgmcard_80082CD0.c` | Menginisialisasi checkpoint setelah data save dan record tambahan selesai dimuat. |
 | `src/wfightmn/wfightmn_800A6440.c` | Menangkap HP/MP sebelum battle dan Blast Gauge saat KO; menampilkan pesan kalah sebelum respawn. |
+| `src/main/message.c` | Mendukung argumen pesan defeat. |
 | `src/fieldstg/fieldstg_80087DB0.c` | Menjalankan pesan recovery setelah field siap dan menjaga dialog recovery mengambil alih field. |
-| `src/fightstg/fightstg_8008D3B4.c`, `src/main/message.c` | Mendukung dialog raw recovery dan argumen pesan defeat. |
 | `src/stgtrain/stgtrain_80083058.c` | Membatalkan snapshot lama saat sesi training baru dimulai. |
 | `src/stgtrain/stgtrain_800861BC.c` | Menambahkan pilihan Keep/Forget pada hasil training dan memanggil pemulihan berbayar. |
 | `src/stgtrain/stgtrain_80088100.c` | Mengambil snapshot stats/TP sebelum biaya training dibayar. |
 | `src/stfgtrep/stfgtrep_80082E70.c` | Menyesuaikan keterangan batas XP form dengan multiplier baru. |
-| `tests/port/definitive_train_loss.py`, `tests/port/definitive_train_loss_driver.c` | Menguji Gold kurang/cukup, pemulihan stats/TP, dan biaya. |
+| `tests/port/definitive_train_loss.py` | Menjalankan tes biaya dan pemulihan training. |
+| `tests/port/definitive_train_loss_driver.c` | Menguji Gold kurang/cukup, pemulihan stats/TP, dan biaya training. |
 | `tests/port/mods.py` | Memperbarui keterangan skenario XP form pada tes mod. |
 | `android/app/src/main/java/com/al4xdev/dw2003/Dw3Activity.java` | Membuka document picker, mengekspor kartu, dan menyalin import ke staging sambil memvalidasi ukuran/header. |
 | `android/android_entry.c` | Menjembatani callback Java ke launcher/native import. |
@@ -81,7 +94,14 @@ semua file pada baris tersebut masuk ke commit yang sama.
 | `launcher/i18n.h` | Menambahkan label, status, dan progres ekspor/import untuk bahasa launcher yang tersedia. |
 | `src/fightstg/fightstg_model.c` | Memotong geometri portrait di batas frame horizontal pada renderer widescreen. |
 | `.ci-cd/android/build_android.sh` | Memperbarui panduan prasyarat build lokal ke Gradle 8.7, JDK 17, Android SDK/NDK, dan SDL3. |
-| `README-v1.md` | Mencatat cakupan branch, peta file/commit, fallback bahasa, verifikasi, dan tes manual yang belum tercakup otomatis. |
+| `include/port.h` | Mendeklarasikan hook field-frame untuk pesan recovery dan hook checkpoint setelah istirahat di inn. |
+| `port/game/definitive.h` | Mendefinisikan API/struktur checkpoint, biaya Forget Training dan multiplier XP form 4x; menambahkan posisi checkpoint inn dan deklarasi API KO points. |
+| `port/game/definitive.c` | Menyimpan/memulihkan checkpoint, mengatur pesan recovery dan fallback English; menangani posisi checkpoint inn serta penambahan, bonus, konsumsi, reset, dan save-state KO points. |
+| `src/main/inn.c` | Memperbarui checkpoint dan menyimpan posisi setelah pemain selesai menginap. |
+| `src/fightstg/fightstg_8008D3B4.c` | Mendukung dialog raw recovery dan argumen pesan defeat; menambahkan bonus peluang KO musuh serta konsumsi poin setelah roll sukses. |
+| `tests/port/definitive_buffs_stub.c` | Menyediakan stub field/dialog yang dibutuhkan driver tes saat menautkan `definitive.c`. |
+| `tests/port/definitive_buffs_driver.c` | Menguji penambahan, batas bonus, konsumsi, dan reset KO points. |
+| `README-v1.md` | Mencatat cakupan branch, fallback bahasa, verifikasi dan tes manual; merangkum checkpoint inn serta KO points. |
 
 ## Bahasa dan fallback text override
 
