@@ -211,6 +211,28 @@ static void reset_battle(void) {
 int main(void) {
     int lvl, turns;
 
+    def_new_game_apply(); /* also clears runtime-only KO points */
+    check("KO points: start empty", def_ko_points_bonus() == 0);
+    def_ko_points_add_respawn(1);
+    def_ko_points_add_respawn(2);
+    check("KO points: one- and two-Digimon respawns add one each", def_ko_points_bonus() == 16);
+    def_ko_points_apply_result(0, 1);
+    def_ko_points_apply_result(1, 0);
+    check("KO points: party rolls and failed enemy rolls do not spend points", def_ko_points_bonus() == 16);
+    def_ko_points_apply_result(1, 1);
+    check("KO points: successful enemy KO roll spends three", def_ko_points_bonus() == 0);
+    def_ko_points_add_respawn(3);
+    check("KO points: three-Digimon respawn adds three; chance bonus caps at three points",
+          def_ko_points_bonus() == 24);
+    def_ko_points_add_respawn(3);
+    def_ko_points_apply_result(1, 1);
+    check("KO points: points above the per-roll cap remain after spending three", def_ko_points_bonus() == 24);
+    def_ko_points_apply_result(1, 1);
+    check("KO points: spending cannot underflow", def_ko_points_bonus() == 0);
+    def_ko_points_add_respawn(3);
+    def_new_game_apply();
+    check("KO points: New Game clears the runtime counter", def_ko_points_bonus() == 0);
+
     /* 1. Overlevel Rush gap = 8 */
     reset_battle();
     { /* the Blast's forms in sequence: the next one when the level has it, else the last reached */
