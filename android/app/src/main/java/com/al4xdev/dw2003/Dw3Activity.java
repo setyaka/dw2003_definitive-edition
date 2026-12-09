@@ -4,9 +4,11 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.util.Log;
 import android.view.View;
@@ -22,6 +24,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class Dw3Activity extends SDLActivity {
     private static final int REQ_PICK_DISC = 9001;
@@ -83,6 +88,38 @@ public class Dw3Activity extends SDLActivity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         } catch (Throwable ignored) {}
+    }
+
+    public boolean setGameOrientation(boolean portrait) {
+        final int orientation = portrait ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                          : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            setRequestedOrientation(orientation);
+            return true;
+        }
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicBoolean applied = new AtomicBoolean(false);
+        runOnUiThread(() -> {
+            try {
+                setRequestedOrientation(orientation);
+                applied.set(true);
+            } catch (RuntimeException e) {
+                Log.e("Dw3Activity", "Could not apply game orientation", e);
+            } finally {
+                done.countDown();
+            }
+        });
+        try {
+            if (!done.await(2, TimeUnit.SECONDS)) {
+                Log.e("Dw3Activity", "Timed out applying game orientation");
+                return false;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            Log.e("Dw3Activity", "Interrupted applying game orientation", e);
+            return false;
+        }
+        return applied.get();
     }
 
     /* One HTTP request for launcher/cloud.c (android_http_request in android/android_entry.c): Android has no curl
