@@ -61,6 +61,11 @@ Dokumen ini merangkum perubahan fitur yang ada pada working tree branch `v1` dib
 - Dalam mode `PORTRAIT`, game 4:3 ditampilkan di bagian atas tanpa stretch atau crop.
   Touch pad memakai ruang aman yang tersisa di bawahnya; kontrol multi-touch tetap mendukung
   arah dan tombol aksi bersamaan.
+- Ukuran default kontrol portrait memakai tinggi landscape-equivalent (100% ukuran landscape,
+  dibatasi tinggi ruang kontrol yang tersedia); area sentuh mengikuti ukuran tombol.
+- Layout tersimpan terpisah: `touch_layout_portrait.cfg` untuk `PORTRAIT`, dan
+  `touch_layout.cfg` dipakai bersama oleh `OFF` dan `AUTO`. File lama tetap menjadi layout
+  landscape; layout portrait baru memakai default sampai disimpan lewat editor.
 - Perubahan viewport dan orientasi dibatasi ke Android. Resolusi internal game dan filter
   tidak diubah.
 
@@ -113,7 +118,7 @@ per file, dengan README pada commit terakhir.
 | `tests/port/definitive_buffs_driver.c` | Menguji penambahan, batas bonus, konsumsi, dan reset KO points. |
 | `launcher/cfg.c` | Menyimpan mode Widescreen Android `OFF` / `AUTO` / `PORTRAIT`. |
 | `launcher/cfg.h` | Mendefinisikan enum mode Widescreen Android. |
-| `android/touch_pad.c` | Menata touch pad di ruang bawah viewport portrait dan menghormati safe area. |
+| `android/touch_pad.c` | Menata touch pad portrait sesuai safe area dan memisahkan penyimpanan layout portrait dari Off/Auto. |
 | `android/touch_pad.h` | Mendeklarasikan hook safe-area touch pad. |
 | `psxstack/runtime/video.c` | Mengatur orientasi dan viewport 4:3 di atas khusus Android portrait. |
 | `README-v1.md` | Mencatat cakupan branch, layout portrait Android, fallback bahasa, verifikasi dan tes manual; merangkum checkpoint inn serta KO points. |
@@ -145,6 +150,8 @@ Yang berhasil dijalankan:
   penyimpanan dan pemuatan ulang pilihan portrait.
 - Build Android lokal terbaru dengan Gradle 8.12 dan SDL3 lokal — berhasil; APK `0.9.13-dev`
   lolos pemeriksaan arsip dan berhasil dipasang pada perangkat `I2407`.
+- Build Android lokal `0.9.17-dev` — berhasil dan terpasang pada perangkat `I2407` (versionCode 917).
+  File layout lama direset; kedua profil memakai default saat game dibuka lagi.
 - `cmake --build build/port --target dw2003` — berhasil setelah perubahan renderer Android.
 
 `scripts/test.sh --layer 1` belum selesai seluruhnya: census dan host compile probe lulus,
