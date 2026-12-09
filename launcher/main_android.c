@@ -649,7 +649,8 @@ static void draw_video(void) {
         "WIDESCREEN", "SCALING", "REFRESH RATE", "RENDERER", "FILTER", "RESOLUTION", "3D VERTICES", "FMV AUTOCROP"
     };
     const char *val[VIDEO_N] = {
-        (c.widescreen && c.renderer_pc == 0) ? "AUTO" : "OFF",
+        c.android_wide_mode == ANDROID_WIDE_PORTRAIT ? "PORTRAIT"
+        : c.android_wide_mode == ANDROID_WIDE_AUTO ? "AUTO" : "OFF",
         c.fill ? "FILL" : "INTEGER",
         c.hz == 60 ? "60 HZ" : "50 HZ",
         c.renderer_pc ? "SOFTWARE" : "GPU",
@@ -659,7 +660,7 @@ static void draw_video(void) {
         c.fmv_autocrop ? "ON" : "OFF"
     };
     static const char *const desc[VIDEO_N] = {
-        "Battles and field follow the screen's shape, up to 16:9 (auto-selects GPU). Menus stay 4:3.",
+        "OFF keeps 4:3; AUTO follows the screen up to 16:9; PORTRAIT puts the 4:3 game above touch controls.",
         "FILL stretches cleanly to screen height; INTEGER uses exact multiples.",
         "60 HZ is the game's own NTSC mode (smoother). 50 HZ is the original PAL speed.",
         "GPU enables widescreen and shaders; SOFTWARE is exact PS1.",
@@ -1228,10 +1229,20 @@ static void activate_game_row(int row, int dir) {
 
 static void activate_video_row(int row, int dir) {
     switch (row) {
-    case VIDEO_WIDESCREEN: c.widescreen = !c.widescreen; if (c.widescreen) c.renderer_pc = 0; break;
+    case VIDEO_WIDESCREEN:
+        c.android_wide_mode = (c.android_wide_mode + 1) % 3;
+        if (c.android_wide_mode == ANDROID_WIDE_AUTO) c.renderer_pc = 0;
+        c.widescreen = c.android_wide_mode == ANDROID_WIDE_AUTO;
+        break;
     case VIDEO_SCALING: c.fill = !c.fill; break;
     case VIDEO_HZ: c.hz = c.hz == 60 ? 50 : 60; break;
-    case VIDEO_RENDERER: c.renderer_pc = !c.renderer_pc; if (c.renderer_pc) c.widescreen = 0; break;
+    case VIDEO_RENDERER:
+        c.renderer_pc = !c.renderer_pc;
+        if (c.renderer_pc && c.android_wide_mode == ANDROID_WIDE_AUTO) {
+            c.android_wide_mode = ANDROID_WIDE_OFF;
+        }
+        c.widescreen = c.android_wide_mode == ANDROID_WIDE_AUTO && !c.renderer_pc;
+        break;
     case VIDEO_FILTER: if (!c.renderer_pc) c.filter = (c.filter + dir + 5) % 5; break;
     case VIDEO_RESOLUTION: if (!c.renderer_pc) c.iscale = (c.iscale - 1 + dir + 8) % 8 + 1; break;
     case VIDEO_SUBPIXEL: if (!c.renderer_pc && c.iscale > 1) c.subpixel = (c.subpixel + dir + 3) % 3; break;
@@ -2121,6 +2132,7 @@ int dw3_android_launcher_run(int kind, const char *script, int *out_touch_pad, i
     free(trans_to); trans_to = NULL;
     plat_release();
 
+    setenv("DW3_ANDROID_LAYOUT", c.android_wide_mode == ANDROID_WIDE_PORTRAIT ? "portrait" : "landscape", 1);
     if (out_touch_pad) *out_touch_pad = c.touch_pad;
     /* With the Xbox layout the touch pad's face buttons carry the letters the game's prompts print for them
      * (checked on the phone: circle is A, triangle B, square X, cross Y) at an Xbox pad's places (A bottom, B right, X
@@ -2158,6 +2170,20 @@ static int android_self_test(const char *tmp) {
     mkdir(tmp, 0755);
     snprintf(game_dir, sizeof(game_dir), "%s", tmp);
     if (plat_open(PLAT_NULL, "") != 0) { fprintf(stderr, "plat_open failed\n"); return 1; }
+
+    cfg_defaults(&c);
+    c.android_wide_mode = ANDROID_WIDE_OFF;
+    c.renderer_pc = 1;
+    activate_video_row(VIDEO_WIDESCREEN, +1);
+    acheck(c.android_wide_mode == ANDROID_WIDE_AUTO && c.widescreen && !c.renderer_pc,
+           "Android Widescreen cycles OFF to AUTO and selects GPU");
+    activate_video_row(VIDEO_WIDESCREEN, +1);
+    acheck(c.android_wide_mode == ANDROID_WIDE_PORTRAIT && !c.widescreen,
+           "Android Widescreen selects portrait without enabling game widescreen");
+    acheck(cfg_save(&c) == 0, "portrait Widescreen mode saves");
+    c.android_wide_mode = ANDROID_WIDE_AUTO;
+    cfg_load(&c);
+    acheck(c.android_wide_mode == ANDROID_WIDE_PORTRAIT && !c.widescreen, "portrait Widescreen mode reloads");
 
     /* 1. Reset settings restores defaults and opens S_HOME */
     cfg_defaults(&c);
